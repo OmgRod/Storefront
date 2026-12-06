@@ -63,6 +63,57 @@ function formatBytes(bytes: string | number): string {
   return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g);
+  return parts.map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={i} className="font-semibold text-zinc-100">{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return <code key={i} className="rounded bg-zinc-800 px-1 py-0.5 text-xs text-indigo-300">{part.slice(1, -1)}</code>;
+    }
+    const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+    if (linkMatch) {
+      return (
+        <a key={i} href={linkMatch[2]} target="_blank" rel="noreferrer" className="text-indigo-400 underline hover:text-indigo-300">
+          {linkMatch[1]}
+        </a>
+      );
+    }
+    return part;
+  });
+}
+
+function MarkdownNotes({ content }: { content: string }) {
+  const lines = content.replace(/\r\n/g, '\n').split('\n');
+  return (
+    <div className="mt-3 space-y-1.5 text-sm text-zinc-300 border-t border-zinc-800/70 pt-3">
+      {lines.map((line, idx) => {
+        const trimmed = line.trim();
+        if (!trimmed) return <div key={idx} className="h-1" />;
+        const heading = trimmed.match(/^(#{1,3})\s+(.*)$/);
+        if (heading) {
+          return (
+            <div key={idx} className="font-semibold text-zinc-100 pt-1">
+              {renderInlineMarkdown(heading[2])}
+            </div>
+          );
+        }
+        const bullet = trimmed.match(/^[-*+]\s+(.*)$/);
+        if (bullet) {
+          return (
+            <div key={idx} className="flex gap-2 pl-1">
+              <span className="text-zinc-500">&bull;</span>
+              <span>{renderInlineMarkdown(bullet[1])}</span>
+            </div>
+          );
+        }
+        return <p key={idx}>{renderInlineMarkdown(trimmed)}</p>;
+      })}
+    </div>
+  );
+}
+
 const PLATFORM_LABELS: Record<string, string> = {
   ios: 'iOS',
   android: 'Android',
@@ -350,11 +401,7 @@ export default function AppDetailPage({ slug }: { slug: string }) {
                     </a>
                   </div>
 
-                  {rel.description && (
-                    <p className="mt-3 whitespace-pre-line text-sm text-zinc-300 border-t border-zinc-800/70 pt-3">
-                      {rel.description}
-                    </p>
-                  )}
+                  {rel.description && <MarkdownNotes content={rel.description} />}
 
                   <div className="mt-3 text-[11px] text-zinc-500 break-all">
                     SHA-256: <code>{rel.sha256}</code>

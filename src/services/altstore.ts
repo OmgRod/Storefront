@@ -4,6 +4,7 @@ import { env, getStoreConfig } from '../config.js';
 import { listAppsFromDb } from '../db/apps.js';
 import { pool } from '../db/index.js';
 import { ReleaseRecord } from '../types.js';
+import { stripMarkdown } from '../utils/markdown.js';
 
 export async function ensureAltstoreDirs(): Promise<void> {
   await fs.mkdir(path.join(env.altstoreDir, 'ipa'), { recursive: true });
@@ -39,7 +40,7 @@ export async function rebuildAltstoreIndex(): Promise<{ appCount: number; versio
       const versions = appReleases.map((rel) => ({
         version: rel.version,
         date: rel.created_at.toISOString(),
-        localizedDescription: rel.description || rel.title,
+        localizedDescription: stripMarkdown(rel.description || rel.title),
         downloadURL: rel.external_url
           ? rel.external_url
           : `${config.baseUrl}/altstore/ipa/${encodeURIComponent(app.slug)}/${encodeURIComponent(rel.file_name)}`,
@@ -71,7 +72,8 @@ export async function rebuildAltstoreIndex(): Promise<{ appCount: number; versio
         ...(permissions ? { appPermissions: permissions } : {}),
         versions,
       };
-    });
+    })
+    .filter((app) => app.versions.length > 0);
 
   const sourceJson = {
     name: config.storeName,

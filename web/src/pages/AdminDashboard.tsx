@@ -114,8 +114,8 @@ export default function AdminDashboard() {
 
   // Publish release form state
   const [relApp, setRelApp] = useState('');
-  const [relPlatform, setRelPlatform] = useState<'ios' | 'android' | 'windows' | 'macos' | 'linux'>('ios');
-  const [relExternalUrl, setRelExternalUrl] = useState('');
+  const [relPlatforms, setRelPlatforms] = useState<Array<'ios' | 'android' | 'windows' | 'macos' | 'linux'>>(['ios']);
+  const [relArtifacts, setRelArtifacts] = useState<Record<string, { externalUrl: string; file: File | null }>>({});
   const [relVersion, setRelVersion] = useState('');
   const [relVersionCode, setRelVersionCode] = useState('');
   const [relTitle, setRelTitle] = useState('');
@@ -295,37 +295,47 @@ export default function AdminDashboard() {
 
   const handlePublishRelease = async (e: React.FormEvent) => {
     e.preventDefault();
-    if ((!relFile && !relExternalUrl.trim()) || !relApp) {
-      notify('Please provide a file or an external URL');
+    if (!relApp || relPlatforms.length === 0) {
+      notify('Select an app and at least one platform');
       return;
     }
-    setUploadingRel(true);
-    try {
-      const fd = new FormData();
-      fd.append('appSlug', relApp);
-      fd.append('platform', relPlatform);
-      fd.append('version', relVersion.trim());
-      if (relVersionCode.trim()) fd.append('versionCode', relVersionCode.trim());
-      if (relTitle.trim()) fd.append('title', relTitle.trim());
-      if (relMinOs.trim()) fd.append('minOsVersion', relMinOs.trim());
-      fd.append('description', relDesc.trim());
-      if (relExternalUrl.trim()) fd.append('externalUrl', relExternalUrl.trim());
-      if (relFile) fd.append('file', relFile);
-
-      const res = await fetch('/api/admin/releases', { method: 'POST', body: fd });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        notify(data.error || 'Upload failed');
+    for (const p of relPlatforms) {
+      const art = relArtifacts[p];
+      if (!art?.file && !art?.externalUrl?.trim()) {
+        notify(`Please provide a file or external URL for ${p}`);
         return;
       }
-      notify('Release published!');
+    }
+
+    setUploadingRel(true);
+    try {
+      for (const p of relPlatforms) {
+        const art = relArtifacts[p] || { externalUrl: '', file: null };
+        const fd = new FormData();
+        fd.append('appSlug', relApp);
+        fd.append('platform', p);
+        fd.append('version', relVersion.trim());
+        if (p === 'android' && relVersionCode.trim()) fd.append('versionCode', relVersionCode.trim());
+        if (relTitle.trim()) fd.append('title', relTitle.trim());
+        if (p === 'ios' && relMinOs.trim()) fd.append('minOsVersion', relMinOs.trim());
+        fd.append('description', relDesc.trim());
+        if (art.externalUrl.trim()) fd.append('externalUrl', art.externalUrl.trim());
+        if (art.file) fd.append('file', art.file);
+
+        const res = await fetch('/api/admin/releases', { method: 'POST', body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          notify(`${p}: ${data.error || 'Upload failed'}`);
+          return;
+        }
+      }
+      notify(`Published ${relPlatforms.length} platform release(s)!`);
       setRelVersion('');
       setRelVersionCode('');
       setRelTitle('');
       setRelMinOs('');
       setRelDesc('');
-      setRelExternalUrl('');
-      setRelFile(null);
+      setRelArtifacts({});
       loadAll();
     } finally {
       setUploadingRel(false);
@@ -1008,19 +1018,40 @@ export default function AdminDashboard() {
                   ))}
                 </select>
               </div>
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">Platform</label>
-                <select
-                  value={relPlatform}
-                  onChange={(e) => setRelPlatform(e.target.value as 'ios' | 'android' | 'windows' | 'macos' | 'linux')}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                >
-                  <option value="ios">iOS (.ipa)</option>
-                  <option value="android">Android (.apk)</option>
-                  <option value="windows">Windows (Scoop / .zip / .exe)</option>
-                  <option value="macos">macOS (Homebrew / .dmg / .zip)</option>
-                  <option value="linux">Linux (APT / .deb)</option>
-                </select>
+              <div className="sm:col-span-2">
+                <label className="mb-1.5 block text-xs text-zinc-400">Platforms (select one or more)</label>
+                <div className="flex flex-wrap gap-3 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2.5">
+                  {(
+                    [
+                      { id: 'ios', label: 'iOS (.ipa)' },
+                      { id: 'android', label: 'Android (.apk)' },
+                      { id: 'windows', label: 'Windows (Scoop)' },
+                      { id: 'macos', label: 'macOS (Homebrew)' },
+                      { id: 'linux', label: 'Linux (APT)' },
+                    ] as const
+                  ).map((p) => {
+                    const checked = relPlatforms.includes(p.id);
+                    return (
+                      <label
+                        key={p.id}
+                        className="inline-flex items-center gap-1.5 text-xs text-zinc-200 cursor-pointer select-none"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setRelPlatforms((prev) => (prev.includes(p.id) ? prev : [...prev, p.id]));
+                            } else {
+                              setRelPlatforms((prev) => prev.filter((x) => x !== p.id));
+                            }
+                          }}
+                        />
+                        {p.label}
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
               <div>
                 <label className="mb-1 block text-xs text-zinc-400">Version</label>
@@ -1071,24 +1102,41 @@ export default function AdminDashboard() {
                   className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
                 />
               </div>
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs text-zinc-400">External Artifact URL (optional — use instead of uploading a file)</label>
-                <input
-                  type="url"
-                  value={relExternalUrl}
-                  onChange={(e) => setRelExternalUrl(e.target.value)}
-                  placeholder="https://github.com/org/repo/releases/download/v1.0.0/app.zip"
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs text-zinc-400">Artifact File (optional if External URL is set)</label>
-                <input
-                  type="file"
-                  accept=".ipa,.apk,.zip,.exe,.msi,.dmg,.pkg,.deb"
-                  onChange={(e) => setRelFile(e.target.files?.[0] ?? null)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                />
+              <div className="sm:col-span-2 space-y-3">
+                <label className="block text-xs text-zinc-400">
+                  Artifacts per Selected Platform (provide External URL or File for each)
+                </label>
+                {relPlatforms.map((p) => {
+                  const art = relArtifacts[p] || { externalUrl: '', file: null };
+                  return (
+                    <div key={p} className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 space-y-2">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-indigo-300">{p}</div>
+                      <input
+                        type="url"
+                        value={art.externalUrl}
+                        onChange={(e) =>
+                          setRelArtifacts((prev) => ({
+                            ...prev,
+                            [p]: { ...art, externalUrl: e.target.value },
+                          }))
+                        }
+                        placeholder={`External URL for ${p} (optional if file is selected)`}
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs"
+                      />
+                      <input
+                        type="file"
+                        accept=".ipa,.apk,.zip,.exe,.msi,.dmg,.pkg,.deb"
+                        onChange={(e) =>
+                          setRelArtifacts((prev) => ({
+                            ...prev,
+                            [p]: { ...art, file: e.target.files?.[0] ?? null },
+                          }))
+                        }
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs"
+                      />
+                    </div>
+                  );
+                })}
               </div>
               <div className="sm:col-span-2">
                 <button
@@ -1105,46 +1153,72 @@ export default function AdminDashboard() {
 
         {tab === 'releases' && (
           <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
-            <h2 className="mb-4 text-base font-semibold">Recent Releases</h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-zinc-800 text-xs text-zinc-400">
-                  <tr>
-                    <th className="py-2 pr-4">App</th>
-                    <th className="py-2 pr-4">Platform</th>
-                    <th className="py-2 pr-4">Version</th>
-                    <th className="py-2 pr-4">File</th>
-                    <th className="py-2 pr-4">Size</th>
-                    <th className="py-2">Uploaded</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-800/60">
-                  {releases.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="py-4 text-zinc-500">
-                        No releases uploaded yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    releases.map((r) => (
-                      <tr key={r.id}>
-                        <td className="py-2.5 pr-4">{r.app_slug}</td>
-                        <td className="py-2.5 pr-4">{r.platform}</td>
-                        <td className="py-2.5 pr-4">
-                          {r.version}
-                          {r.version_code ? ` (${r.version_code})` : ''}
-                        </td>
-                        <td className="py-2.5 pr-4 font-mono text-xs">{r.file_name}</td>
-                        <td className="py-2.5 pr-4 text-xs text-zinc-400">{formatBytes(r.file_size)}</td>
-                        <td className="py-2.5 text-xs text-zinc-400">
-                          {new Date(r.created_at).toLocaleString()}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+            <h2 className="mb-4 text-base font-semibold">Recent Releases (Grouped by Version)</h2>
+            {releases.length === 0 ? (
+              <p className="py-4 text-sm text-zinc-500">No releases uploaded yet.</p>
+            ) : (
+              <div className="space-y-3">
+                {Object.values(
+                  releases.reduce<
+                    Record<
+                      string,
+                      {
+                        key: string;
+                        app_slug: string;
+                        version: string;
+                        created_at: string;
+                        items: ReleaseItem[];
+                      }
+                    >
+                  >((acc, r) => {
+                    const key = `${r.app_slug}::${r.version}`;
+                    if (!acc[key]) {
+                      acc[key] = {
+                        key,
+                        app_slug: r.app_slug,
+                        version: r.version,
+                        created_at: r.created_at,
+                        items: [],
+                      };
+                    }
+                    acc[key].items.push(r);
+                    if (new Date(r.created_at) > new Date(acc[key].created_at)) {
+                      acc[key].created_at = r.created_at;
+                    }
+                    return acc;
+                  }, {})
+                ).map((group) => (
+                  <div
+                    key={group.key}
+                    className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-sm text-zinc-100">{group.app_slug}</span>
+                        <span className="rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-xs font-medium text-indigo-300">
+                          v{group.version}
+                        </span>
+                      </div>
+                      <span className="text-xs text-zinc-400">
+                        {new Date(group.created_at).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {group.items.map((item) => (
+                        <div
+                          key={item.id}
+                          className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs"
+                        >
+                          <span className="font-semibold uppercase text-zinc-200">{item.platform}</span>
+                          <span className="font-mono text-zinc-400">{item.file_name}</span>
+                          <span className="text-zinc-500">({formatBytes(item.file_size)})</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
