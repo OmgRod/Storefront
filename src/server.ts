@@ -73,6 +73,7 @@ async function main() {
     root: path.join(env.fdroidDir, 'repo'),
     prefix: '/fdroid/repo/',
     decorateReply: false,
+    list: true,
     setHeaders: (res, filePath) => {
       const base = path.basename(filePath);
       if (FDROID_NO_CACHE_FILES.has(base)) {
