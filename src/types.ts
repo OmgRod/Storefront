@@ -1,4 +1,4 @@
-export type Platform = 'ios' | 'android';
+export type Platform = 'ios' | 'android' | 'windows' | 'macos' | 'linux';
 
 export interface AppPermission {
   type: string;
@@ -19,6 +19,23 @@ export interface AndroidAppConfig {
   sourceCodeUrl?: string;
 }
 
+export interface WindowsAppConfig {
+  enabled: boolean;
+  bin?: string;
+}
+
+export interface MacosAppConfig {
+  enabled: boolean;
+  caskToken?: string;
+  appName?: string;
+}
+
+export interface LinuxAppConfig {
+  enabled: boolean;
+  packageName?: string;
+  arch?: string;
+}
+
 export interface AppDefinition {
   slug: string;
   name: string;
@@ -30,6 +47,9 @@ export interface AppDefinition {
   screenshotUrls?: string[];
   ios?: IosAppConfig;
   android?: AndroidAppConfig;
+  windows?: WindowsAppConfig;
+  macos?: MacosAppConfig;
+  linux?: LinuxAppConfig;
 }
 
 export interface StoreConfig {
@@ -72,6 +92,7 @@ export interface ReleaseRecord {
   file_name: string;
   file_size: string; // pg returns BIGINT as string
   sha256: string;
+  external_url: string | null;
   created_at: Date;
 }
 

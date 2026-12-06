@@ -13,6 +13,7 @@ import { pool } from '../db/index.js';
 import { rebuildAltstoreIndex } from '../services/altstore.js';
 import { enqueueFdroidUpdate, getFdroidStatus, syncFdroidConfig, syncFdroidMetadata } from '../services/fdroid.js';
 import { processReleaseUpload, ReleaseUploadError } from '../services/releases.js';
+import { getSchedulerState, refreshAllRepos, setSchedulerInterval } from '../services/scheduler.js';
 import { Platform } from '../types.js';
 
 export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
@@ -45,13 +46,14 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
         ? request.body.allowedAppSlugs
         : ['*'];
 
+    const VALID_PLATFORMS: Platform[] = ['ios', 'android', 'windows', 'macos', 'linux'];
     const allowedPlatforms =
       Array.isArray(request.body?.allowedPlatforms) && request.body.allowedPlatforms.length > 0
-        ? request.body.allowedPlatforms.filter((p): p is Platform => p === 'ios' || p === 'android')
-        : (['ios', 'android'] as Platform[]);
+        ? request.body.allowedPlatforms.filter((p): p is Platform => VALID_PLATFORMS.includes(p))
+        : VALID_PLATFORMS;
 
     if (allowedPlatforms.length === 0) {
-      return reply.code(400).send({ error: 'At least one valid platform (ios, android) is required' });
+      return reply.code(400).send({ error: `At least one valid platform (${VALID_PLATFORMS.join(', ')}) is required` });
     }
 
     const { rawKey, keyPrefix, keyHash } = generateApiKey();
@@ -92,7 +94,7 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.get('/api/admin/releases', async () => {
     const { rows } = await pool.query(
       `SELECT id, app_slug, platform, version, version_code, title, description,
-              min_os_version, file_name, file_size, sha256, created_at
+              min_os_version, file_name, file_size, sha256, external_url, created_at
        FROM releases
        ORDER BY created_at DESC
        LIMIT 100`
@@ -152,6 +154,7 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
       config: { ...getConfigStatus(), appCount: dbApps.length },
       altstore: { ready: Boolean(altstoreUpdatedAt), lastUpdatedAt: altstoreUpdatedAt },
       fdroid: getFdroidStatus(),
+      scheduler: getSchedulerState(),
     };
   });
 
@@ -200,9 +203,11 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
       `INSERT INTO apps (
          slug, name, developer_name, subtitle, description, icon_url, tint_color, screenshot_urls,
          ios_enabled, ios_bundle_id, android_enabled, android_package_name,
-         android_categories, android_license, android_source_code_url
+         android_categories, android_license, android_source_code_url,
+         windows_enabled, windows_bin, macos_enabled, macos_cask_token, macos_app_name,
+         linux_enabled, linux_package_name, linux_arch
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
        ON CONFLICT (slug) DO UPDATE SET
          name = EXCLUDED.name,
          developer_name = EXCLUDED.developer_name,
@@ -217,7 +222,15 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
          android_package_name = EXCLUDED.android_package_name,
          android_categories = EXCLUDED.android_categories,
          android_license = EXCLUDED.android_license,
-         android_source_code_url = EXCLUDED.android_source_code_url`,
+         android_source_code_url = EXCLUDED.android_source_code_url,
+         windows_enabled = EXCLUDED.windows_enabled,
+         windows_bin = EXCLUDED.windows_bin,
+         macos_enabled = EXCLUDED.macos_enabled,
+         macos_cask_token = EXCLUDED.macos_cask_token,
+         macos_app_name = EXCLUDED.macos_app_name,
+         linux_enabled = EXCLUDED.linux_enabled,
+         linux_package_name = EXCLUDED.linux_package_name,
+         linux_arch = EXCLUDED.linux_arch`,
       [
         slug,
         name,
@@ -234,6 +247,24 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
         androidCategories,
         b.androidLicense?.trim() || null,
         b.androidSourceCodeUrl?.trim() || null,
+        Boolean((b as Record<string, unknown>).windowsEnabled),
+        typeof (b as Record<string, unknown>).windowsBin === 'string'
+          ? ((b as Record<string, unknown>).windowsBin as string).trim() || null
+          : null,
+        Boolean((b as Record<string, unknown>).macosEnabled),
+        typeof (b as Record<string, unknown>).macosCaskToken === 'string'
+          ? ((b as Record<string, unknown>).macosCaskToken as string).trim() || null
+          : null,
+        typeof (b as Record<string, unknown>).macosAppName === 'string'
+          ? ((b as Record<string, unknown>).macosAppName as string).trim() || null
+          : null,
+        Boolean((b as Record<string, unknown>).linuxEnabled),
+        typeof (b as Record<string, unknown>).linuxPackageName === 'string'
+          ? ((b as Record<string, unknown>).linuxPackageName as string).trim() || null
+          : null,
+        typeof (b as Record<string, unknown>).linuxArch === 'string'
+          ? ((b as Record<string, unknown>).linuxArch as string).trim() || 'amd64'
+          : 'amd64',
       ]
     );
 
@@ -307,5 +338,18 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.post('/api/admin/rebuild/fdroid', async () => {
     await enqueueFdroidUpdate();
     return { ok: true, fdroid: getFdroidStatus() };
+  });
+
+  fastify.post('/api/admin/rebuild/all', async () => {
+    return refreshAllRepos();
+  });
+
+  fastify.put<{ Body: { intervalMinutes?: number } }>('/api/admin/scheduler', async (request, reply) => {
+    const intervalMinutes = Number(request.body?.intervalMinutes);
+    if (!Number.isFinite(intervalMinutes) || intervalMinutes < 0) {
+      return reply.code(400).send({ error: 'intervalMinutes must be a non-negative number' });
+    }
+    const scheduler = await setSchedulerInterval(intervalMinutes);
+    return { ok: true, scheduler };
   });
 }

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Copy, Check, ExternalLink, Lock, QrCode, Smartphone, X } from 'lucide-react';
+import { Copy, Check, Download, ExternalLink, Lock, QrCode, Smartphone, Terminal, X } from 'lucide-react';
 
 interface ReleaseSummary {
+  id: number;
   version: string;
   created_at: string;
 }
@@ -16,6 +17,9 @@ interface CatalogApp {
   tintColor: string;
   ios: { bundleIdentifier: string; latest: ReleaseSummary | null } | null;
   android: { packageName: string; latest: ReleaseSummary | null } | null;
+  windows: { bin: string | null; scoopManifestUrl: string; latest: ReleaseSummary | null } | null;
+  macos: { caskToken: string; appName: string | null; homebrewCaskUrl: string; latest: ReleaseSummary | null } | null;
+  linux: { packageName: string; arch: string; aptRepoUrl: string; latest: ReleaseSummary | null } | null;
 }
 
 interface CatalogData {
@@ -27,6 +31,8 @@ interface CatalogData {
     iconUrl: string;
     altstoreUrl: string;
     fdroidUrl: string;
+    scoopUrl?: string;
+    aptUrl?: string;
   };
   apps: CatalogApp[];
 }
@@ -36,6 +42,7 @@ export default function PublicStore() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
+  const [selectedApp, setSelectedApp] = useState<CatalogApp | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -103,22 +110,30 @@ export default function PublicStore() {
             <span className="text-lg font-semibold tracking-tight">{store?.name ?? 'Storefront'}</span>
           </div>
 
-          {loggedIn ? (
+          <div className="flex items-center gap-2">
             <a
-              href="/admin"
-              className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-1.5 text-sm font-medium text-zinc-200 hover:bg-zinc-800 transition"
+              href="/docs"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition"
             >
-              Dashboard
+              Docs
             </a>
-          ) : (
-            <button
-              onClick={() => setLoginOpen(true)}
-              className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-1.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition cursor-pointer"
-            >
-              <Lock className="h-3.5 w-3.5" />
-              Login
-            </button>
-          )}
+            {loggedIn ? (
+              <a
+                href="/admin"
+                className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-1.5 text-sm font-medium text-zinc-200 hover:bg-zinc-800 transition"
+              >
+                Dashboard
+              </a>
+            ) : (
+              <button
+                onClick={() => setLoginOpen(true)}
+                className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-1.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition cursor-pointer"
+              >
+                <Lock className="h-3.5 w-3.5" />
+                Login
+              </button>
+            )}
+          </div>
         </header>
 
         <section className="py-10">
@@ -126,7 +141,7 @@ export default function PublicStore() {
             {store?.name ?? 'App Distribution'}
           </h1>
           <p className="mt-2 max-w-2xl text-zinc-400">
-            {store?.description || store?.subtitle || 'Self-hosted releases for iOS and Android.'}
+            {store?.description || store?.subtitle || 'Self-hosted releases for iOS, Android, Windows, macOS, and Linux.'}
           </p>
         </section>
 
@@ -208,6 +223,55 @@ export default function PublicStore() {
               </button>
             </div>
           </div>
+
+          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5">
+            <h2 className="text-base font-semibold">Windows — Scoop</h2>
+            <p className="mt-1 text-sm text-zinc-400">
+              Install Windows apps directly from their Scoop manifest URL.
+            </p>
+            <div className="mt-4 flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2">
+              <code className="flex-1 truncate text-xs text-sky-300">
+                {store?.scoopUrl ?? (store ? `${store.baseUrl}/scoop/index.json` : 'Loading...')}
+              </code>
+              <button
+                onClick={() =>
+                  store && copyText('scoop', store.scoopUrl ?? `${store.baseUrl}/scoop/index.json`)
+                }
+                className="inline-flex items-center gap-1 rounded-md bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700 cursor-pointer"
+              >
+                {copied === 'scoop' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied === 'scoop' ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+            <p className="mt-3 text-xs text-zinc-400">
+              Run <code className="text-zinc-200">scoop install &lt;manifest-url&gt;</code> for any Windows-enabled app below.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5">
+            <h2 className="text-base font-semibold">macOS — Homebrew &amp; Linux — APT</h2>
+            <p className="mt-1 text-sm text-zinc-400">
+              Install macOS casks with Homebrew or Debian/Ubuntu packages via APT.
+            </p>
+            <div className="mt-4 flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2">
+              <code className="flex-1 truncate text-xs text-amber-300">
+                {store ? `curl -fsSL ${store.baseUrl}/apt/setup.sh | sudo bash` : 'Loading...'}
+              </code>
+              <button
+                onClick={() =>
+                  store &&
+                  copyText('apt', `curl -fsSL ${store.baseUrl}/apt/setup.sh | sudo bash`)
+                }
+                className="inline-flex items-center gap-1 rounded-md bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700 cursor-pointer"
+              >
+                {copied === 'apt' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied === 'apt' ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+            <p className="mt-3 text-xs text-zinc-400">
+              Click <span className="text-zinc-200 font-medium">Install / Download</span> on any app below for exact Homebrew &amp; APT commands.
+            </p>
+          </div>
         </section>
 
         <section>
@@ -253,13 +317,162 @@ export default function PublicStore() {
                         Android {app.android.latest ? `v${app.android.latest.version}` : 'No releases'}
                       </span>
                     )}
+                    {app.windows && (
+                      <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-xs font-medium text-sky-300">
+                        Windows {app.windows.latest ? `v${app.windows.latest.version}` : 'No releases'}
+                      </span>
+                    )}
+                    {app.macos && (
+                      <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-2.5 py-0.5 text-xs font-medium text-purple-300">
+                        macOS {app.macos.latest ? `v${app.macos.latest.version}` : 'No releases'}
+                      </span>
+                    )}
+                    {app.linux && (
+                      <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-300">
+                        Linux {app.linux.latest ? `v${app.linux.latest.version}` : 'No releases'}
+                      </span>
+                    )}
                   </div>
+                  {(app.ios?.latest || app.android?.latest || app.windows?.latest || app.macos?.latest || app.linux?.latest) && (
+                    <button
+                      onClick={() => setSelectedApp(app)}
+                      className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800/80 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition cursor-pointer"
+                    >
+                      <Terminal className="h-3.5 w-3.5" />
+                      Install / Download
+                    </button>
+                  )}
                 </article>
               ))}
             </div>
           )}
         </section>
       </div>
+
+      {selectedApp && (
+        <div
+          onClick={() => setSelectedApp(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-lg font-semibold">{selectedApp.name}</h3>
+                <p className="text-xs text-zinc-400">Install via package manager or direct download</p>
+              </div>
+              <button onClick={() => setSelectedApp(null)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              {selectedApp.windows?.latest && (
+                <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm font-semibold text-sky-300">Windows (Scoop) — v{selectedApp.windows.latest.version}</span>
+                    <a
+                      href={`/api/public/releases/${selectedApp.windows.latest.id}/download`}
+                      className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-sky-500"
+                    >
+                      <Download className="h-3 w-3" /> Download
+                    </a>
+                  </div>
+                  <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2">
+                    <code className="flex-1 overflow-x-auto text-xs text-zinc-300 whitespace-nowrap">
+                      scoop install {selectedApp.windows.scoopManifestUrl}
+                    </code>
+                    <button
+                      onClick={() => copyText('win-cmd', `scoop install ${selectedApp.windows!.scoopManifestUrl}`)}
+                      className="shrink-0 rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-700 cursor-pointer"
+                    >
+                      {copied === 'win-cmd' ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {selectedApp.macos?.latest && (
+                <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm font-semibold text-purple-300">macOS (Homebrew) — v{selectedApp.macos.latest.version}</span>
+                    <a
+                      href={`/api/public/releases/${selectedApp.macos.latest.id}/download`}
+                      className="inline-flex items-center gap-1 rounded-lg bg-purple-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-purple-500"
+                    >
+                      <Download className="h-3 w-3" /> Download
+                    </a>
+                  </div>
+                  <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2">
+                    <code className="flex-1 overflow-x-auto text-xs text-zinc-300 whitespace-nowrap">
+                      brew install --cask {selectedApp.macos.homebrewCaskUrl}
+                    </code>
+                    <button
+                      onClick={() => copyText('mac-cmd', `brew install --cask ${selectedApp.macos!.homebrewCaskUrl}`)}
+                      className="shrink-0 rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-700 cursor-pointer"
+                    >
+                      {copied === 'mac-cmd' ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {selectedApp.linux?.latest && (
+                <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm font-semibold text-amber-300">Linux (APT) — v{selectedApp.linux.latest.version}</span>
+                    <a
+                      href={`/api/public/releases/${selectedApp.linux.latest.id}/download`}
+                      className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-amber-500"
+                    >
+                      <Download className="h-3 w-3" /> Download .deb
+                    </a>
+                  </div>
+                  <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2">
+                    <code className="flex-1 overflow-x-auto text-xs text-zinc-300 whitespace-nowrap">
+                      {`echo "deb [trusted=yes] ${selectedApp.linux.aptRepoUrl} stable main" | sudo tee /etc/apt/sources.list.d/storefront.list && sudo apt update && sudo apt install -y ${selectedApp.linux.packageName}`}
+                    </code>
+                    <button
+                      onClick={() =>
+                        copyText(
+                          'linux-cmd',
+                          `echo "deb [trusted=yes] ${selectedApp.linux!.aptRepoUrl} stable main" | sudo tee /etc/apt/sources.list.d/storefront.list && sudo apt update && sudo apt install -y ${selectedApp.linux!.packageName}`
+                        )
+                      }
+                      className="shrink-0 rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-700 cursor-pointer"
+                    >
+                      {copied === 'linux-cmd' ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {(selectedApp.ios?.latest || selectedApp.android?.latest) && (
+                <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 flex flex-wrap gap-2">
+                  {selectedApp.ios?.latest && (
+                    <a
+                      href={`/api/public/releases/${selectedApp.ios.latest.id}/download`}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Download iOS IPA (v{selectedApp.ios.latest.version})
+                    </a>
+                  )}
+                  {selectedApp.android?.latest && (
+                    <a
+                      href={`/api/public/releases/${selectedApp.android.latest.id}/download`}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Download Android APK (v{selectedApp.android.latest.version})
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {qrOpen && (
         <div

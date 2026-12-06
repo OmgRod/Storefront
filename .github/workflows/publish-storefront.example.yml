@@ -1,0 +1,90 @@
+# Example GitHub Actions workflow for publishing releases to Storefront.
+# Copy this file to `.github/workflows/publish-storefront.yml` in your app repository.
+
+name: Publish to Storefront
+
+on:
+  # Trigger automatically whenever you publish a GitHub Release
+  release:
+    types: [published]
+
+  # Optional: allow manual runs from the Actions tab
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Check out your repository (only needed if you are uploading a local build file)
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # -------------------------------------------------------------------------
+      # Example A: Publish by External URL (e.g. a GitHub Release asset)
+      # Storefront will fetch the file to compute SHA-256 & size automatically.
+      # -------------------------------------------------------------------------
+      - name: Publish Windows release via External URL
+        uses: OmgRod/Storefront@main
+        with:
+          # [REQUIRED] Base URL of your Storefront instance (no trailing slash needed)
+          storefront-url: ${{ secrets.STOREFRONT_URL }}
+
+          # [REQUIRED] Scoped API key generated in Storefront Admin -> API Keys
+          api-key: ${{ secrets.STOREFRONT_API_KEY }}
+
+          # [REQUIRED] Canonical app slug configured in Storefront Admin -> Apps
+          app-slug: my-app
+
+          # [REQUIRED] Target platform: ios, android, windows, macos, or linux
+          platform: windows
+
+          # [REQUIRED] Release version string (e.g. 1.4.2)
+          version: ${{ github.ref_name }}
+
+          # [OPTIONAL*] Direct URL to the release binary.
+          # *Either `external-url` or `file` must be provided.
+          external-url: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/my-app-windows.zip
+
+          # [OPTIONAL] Display title for this release (defaults to "<app-slug> <version>")
+          title: "v${{ github.ref_name }}"
+
+          # [OPTIONAL] Release notes / changelog shown in AltStore, F-Droid, etc.
+          description: ${{ github.event.release.body }}
+
+      # -------------------------------------------------------------------------
+      # Example B: Publish by Uploading a Local File (e.g. an Android APK or iOS IPA)
+      # -------------------------------------------------------------------------
+      - name: Publish Android APK via File Upload
+        uses: OmgRod/Storefront@main
+        with:
+          # [REQUIRED] Base URL of your Storefront instance
+          storefront-url: ${{ secrets.STOREFRONT_URL }}
+
+          # [REQUIRED] Scoped API key from Storefront Admin -> API Keys
+          api-key: ${{ secrets.STOREFRONT_API_KEY }}
+
+          # [REQUIRED] Canonical app slug from Storefront Admin -> Apps
+          app-slug: my-app
+
+          # [REQUIRED] Target platform: ios, android, windows, macos, or linux
+          platform: android
+
+          # [REQUIRED] Release version string
+          version: "1.4.2"
+
+          # [OPTIONAL*] Path to the local artifact file (.ipa, .apk, .zip, .dmg, .deb, etc.)
+          # *Either `file` or `external-url` must be provided.
+          file: ./build/app-release.apk
+
+          # [OPTIONAL] Android integer versionCode (recommended for F-Droid updates)
+          version-code: "142"
+
+          # [OPTIONAL] Display title for this release
+          title: "v1.4.2"
+
+          # [OPTIONAL] Release notes / changelog
+          description: "Bug fixes and performance improvements."
+
+          # [OPTIONAL] Minimum OS version (e.g. "16.0" for iOS)
+          min-os-version: ""

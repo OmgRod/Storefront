@@ -1,6 +1,9 @@
 name: "Publish to Storefront"
-description: "Upload an iOS (.ipa) or Android (.apk) release to a self-hosted Storefront server"
+description: "Publish an iOS, Android, Windows, macOS, or Linux release (file upload or external URL) to a self-hosted Storefront server"
 author: "OmgRod"
+branding:
+  icon: "shopping-cart"
+  color: "blue"
 
 inputs:
   storefront-url:
@@ -13,11 +16,16 @@ inputs:
     description: "Canonical app slug from apps.config.yaml"
     required: true
   platform:
-    description: "Target platform: ios or android"
+    description: "Target platform: ios, android, windows, macos, or linux"
     required: true
   file:
-    description: "Path to the .ipa or .apk file"
-    required: true
+    description: "Path to the artifact file (optional if external-url is provided)"
+    required: false
+    default: ""
+  external-url:
+    description: "External URL to the artifact (optional if file is provided)"
+    required: false
+    default: ""
   version:
     description: "Release version (e.g. 1.4.2)"
     required: true
@@ -49,6 +57,7 @@ runs:
         APP_SLUG: ${{ inputs.app-slug }}
         PLATFORM: ${{ inputs.platform }}
         FILE_PATH: ${{ inputs.file }}
+        EXTERNAL_URL: ${{ inputs.external-url }}
         VERSION: ${{ inputs.version }}
         VERSION_CODE: ${{ inputs.version-code }}
         TITLE: ${{ inputs.title }}
@@ -58,15 +67,26 @@ runs:
         set -euo pipefail
         BASE_URL="${STOREFRONT_URL%/}"
 
+        if [ -z "${FILE_PATH}" ] && [ -z "${EXTERNAL_URL}" ]; then
+          echo "Error: either 'file' or 'external-url' input must be provided." >&2
+          exit 1
+        fi
+
         ARGS=(
           -fsSL
           -X POST "${BASE_URL}/api/v1/releases"
           -H "Authorization: Bearer ${STOREFRONT_API_KEY}"
-          -F "file=@${FILE_PATH}"
           -F "appSlug=${APP_SLUG}"
           -F "platform=${PLATFORM}"
           -F "version=${VERSION}"
         )
+
+        if [ -n "${FILE_PATH}" ]; then
+          ARGS+=(-F "file=@${FILE_PATH}")
+        fi
+        if [ -n "${EXTERNAL_URL}" ]; then
+          ARGS+=(-F "externalUrl=${EXTERNAL_URL}")
+        fi
 
         if [ -n "${VERSION_CODE}" ]; then
           ARGS+=(-F "versionCode=${VERSION_CODE}")

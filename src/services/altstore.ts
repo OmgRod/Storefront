@@ -40,7 +40,9 @@ export async function rebuildAltstoreIndex(): Promise<{ appCount: number; versio
         version: rel.version,
         date: rel.created_at.toISOString(),
         localizedDescription: rel.description || rel.title,
-        downloadURL: `${config.baseUrl}/altstore/ipa/${encodeURIComponent(app.slug)}/${encodeURIComponent(rel.file_name)}`,
+        downloadURL: rel.external_url
+          ? rel.external_url
+          : `${config.baseUrl}/altstore/ipa/${encodeURIComponent(app.slug)}/${encodeURIComponent(rel.file_name)}`,
         size: Number(rel.file_size),
         sha256: rel.sha256,
         ...(rel.min_os_version ? { minOSVersion: rel.min_os_version } : {}),

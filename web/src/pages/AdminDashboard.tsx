@@ -22,6 +22,12 @@ interface AdminStatus {
   config: { appCount: number; lastLoadedAt: string | null };
   altstore: { ready: boolean; lastUpdatedAt: string | null };
   fdroid: { running: boolean; lastUpdatedAt: string | null; lastError: string | null };
+  scheduler?: {
+    intervalMinutes: number;
+    lastRunAt: string | null;
+    lastError: string | null;
+    running: boolean;
+  };
 }
 
 interface AppItem {
@@ -41,6 +47,9 @@ interface AppItem {
     license?: string;
     sourceCodeUrl?: string;
   };
+  windows?: { enabled: boolean; bin?: string };
+  macos?: { enabled: boolean; caskToken?: string; appName?: string };
+  linux?: { enabled: boolean; packageName?: string; arch?: string };
 }
 
 interface ReleaseItem {
@@ -94,10 +103,19 @@ export default function AdminDashboard() {
   const [androidCats, setAndroidCats] = useState('');
   const [androidLicense, setAndroidLicense] = useState('');
   const [androidSource, setAndroidSource] = useState('');
+  const [windowsEnabled, setWindowsEnabled] = useState(false);
+  const [windowsBin, setWindowsBin] = useState('');
+  const [macosEnabled, setMacosEnabled] = useState(false);
+  const [macosCaskToken, setMacosCaskToken] = useState('');
+  const [macosAppName, setMacosAppName] = useState('');
+  const [linuxEnabled, setLinuxEnabled] = useState(false);
+  const [linuxPackageName, setLinuxPackageName] = useState('');
+  const [linuxArch, setLinuxArch] = useState('amd64');
 
   // Publish release form state
   const [relApp, setRelApp] = useState('');
-  const [relPlatform, setRelPlatform] = useState<'ios' | 'android'>('ios');
+  const [relPlatform, setRelPlatform] = useState<'ios' | 'android' | 'windows' | 'macos' | 'linux'>('ios');
+  const [relExternalUrl, setRelExternalUrl] = useState('');
   const [relVersion, setRelVersion] = useState('');
   const [relVersionCode, setRelVersionCode] = useState('');
   const [relTitle, setRelTitle] = useState('');
@@ -109,7 +127,13 @@ export default function AdminDashboard() {
   // API key form state
   const [keyName, setKeyName] = useState('');
   const [keyApps, setKeyApps] = useState('*');
-  const [keyPlatforms, setKeyPlatforms] = useState('ios,android');
+  const [keyPlatforms, setKeyPlatforms] = useState<string[]>([
+    'ios',
+    'android',
+    'windows',
+    'macos',
+    'linux',
+  ]);
   const [newRawKey, setNewRawKey] = useState<string | null>(null);
 
   // Store settings state
@@ -193,6 +217,14 @@ export default function AdminDashboard() {
         androidCategories: androidCats.split(',').map((s) => s.trim()).filter(Boolean),
         androidLicense: androidLicense.trim(),
         androidSourceCodeUrl: androidSource.trim(),
+        windowsEnabled,
+        windowsBin: windowsBin.trim(),
+        macosEnabled,
+        macosCaskToken: macosCaskToken.trim(),
+        macosAppName: macosAppName.trim(),
+        linuxEnabled,
+        linuxPackageName: linuxPackageName.trim(),
+        linuxArch: linuxArch.trim() || 'amd64',
       }),
     });
     if (!res.ok) {
@@ -218,6 +250,14 @@ export default function AdminDashboard() {
     setAndroidCats('');
     setAndroidLicense('');
     setAndroidSource('');
+    setWindowsEnabled(false);
+    setWindowsBin('');
+    setMacosEnabled(false);
+    setMacosCaskToken('');
+    setMacosAppName('');
+    setLinuxEnabled(false);
+    setLinuxPackageName('');
+    setLinuxArch('amd64');
   };
 
   const editApp = (a: AppItem) => {
@@ -234,6 +274,14 @@ export default function AdminDashboard() {
     setAndroidCats((a.android?.categories || []).join(', '));
     setAndroidLicense(a.android?.license || '');
     setAndroidSource(a.android?.sourceCodeUrl || '');
+    setWindowsEnabled(Boolean(a.windows?.enabled));
+    setWindowsBin(a.windows?.bin || '');
+    setMacosEnabled(Boolean(a.macos?.enabled));
+    setMacosCaskToken(a.macos?.caskToken || '');
+    setMacosAppName(a.macos?.appName || '');
+    setLinuxEnabled(Boolean(a.linux?.enabled));
+    setLinuxPackageName(a.linux?.packageName || '');
+    setLinuxArch(a.linux?.arch || 'amd64');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -247,7 +295,10 @@ export default function AdminDashboard() {
 
   const handlePublishRelease = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!relFile || !relApp) return;
+    if ((!relFile && !relExternalUrl.trim()) || !relApp) {
+      notify('Please provide a file or an external URL');
+      return;
+    }
     setUploadingRel(true);
     try {
       const fd = new FormData();
@@ -258,7 +309,8 @@ export default function AdminDashboard() {
       if (relTitle.trim()) fd.append('title', relTitle.trim());
       if (relMinOs.trim()) fd.append('minOsVersion', relMinOs.trim());
       fd.append('description', relDesc.trim());
-      fd.append('file', relFile);
+      if (relExternalUrl.trim()) fd.append('externalUrl', relExternalUrl.trim());
+      if (relFile) fd.append('file', relFile);
 
       const res = await fetch('/api/admin/releases', { method: 'POST', body: fd });
       const data = await res.json().catch(() => ({}));
@@ -272,6 +324,7 @@ export default function AdminDashboard() {
       setRelTitle('');
       setRelMinOs('');
       setRelDesc('');
+      setRelExternalUrl('');
       setRelFile(null);
       loadAll();
     } finally {
@@ -287,7 +340,7 @@ export default function AdminDashboard() {
       body: JSON.stringify({
         name: keyName.trim(),
         allowedAppSlugs: keyApps.split(',').map((s) => s.trim()).filter(Boolean),
-        allowedPlatforms: keyPlatforms.split(','),
+        allowedPlatforms: keyPlatforms,
       }),
     });
     if (!res.ok) {
@@ -366,6 +419,63 @@ export default function AdminDashboard() {
           <div className="grid gap-4 md:grid-cols-3">
             <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5">
               <div className="flex items-center justify-between">
+                <h2 className="font-semibold">Desktop Repos &amp; Cron</h2>
+                <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-medium text-sky-300">
+                  {status?.scheduler?.running ? 'Refreshing...' : 'Live'}
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-zinc-400">
+                Scoop, Homebrew, and APT serve live from DB. Last refresh:{' '}
+                {status?.scheduler?.lastRunAt
+                  ? new Date(status.scheduler.lastRunAt).toLocaleString()
+                  : 'Never'}
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  onClick={async () => {
+                    notify('Refreshing all repositories...');
+                    const r = await fetch('/api/admin/rebuild/all', { method: 'POST' });
+                    notify(r.ok ? 'All repositories refreshed' : 'Refresh failed');
+                    loadAll();
+                  }}
+                  className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium hover:bg-zinc-700 cursor-pointer"
+                >
+                  Refresh All Repos
+                </button>
+                <select
+                  value={status?.scheduler?.intervalMinutes ?? 0}
+                  onChange={async (e) => {
+                    const intervalMinutes = Number(e.target.value);
+                    const r = await fetch('/api/admin/scheduler', {
+                      method: 'PUT',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ intervalMinutes }),
+                    });
+                    notify(
+                      r.ok
+                        ? intervalMinutes === 0
+                          ? 'Cron refresh disabled'
+                          : `Cron refresh set to every ${intervalMinutes}m`
+                        : 'Failed to update schedule'
+                    );
+                    loadAll();
+                  }}
+                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200"
+                >
+                  <option value={0}>Cron: Off</option>
+                  <option value={15}>Cron: Every 15 min</option>
+                  <option value={60}>Cron: Every 1 hour</option>
+                  <option value={360}>Cron: Every 6 hours</option>
+                  <option value={1440}>Cron: Every 24 hours</option>
+                </select>
+              </div>
+              {status?.scheduler?.lastError && (
+                <p className="mt-2 text-[11px] text-red-300">{status.scheduler.lastError}</p>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5">
+              <div className="flex items-center justify-between">
                 <h2 className="font-semibold">AltStore Source</h2>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
@@ -393,6 +503,63 @@ export default function AdminDashboard() {
               >
                 Rebuild Index
               </button>
+            </div>
+
+            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="font-semibold">Desktop Repos &amp; Cron</h2>
+                <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-medium text-sky-300">
+                  {status?.scheduler?.running ? 'Refreshing...' : 'Live'}
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-zinc-400">
+                Scoop, Homebrew, and APT serve live from DB. Last refresh:{' '}
+                {status?.scheduler?.lastRunAt
+                  ? new Date(status.scheduler.lastRunAt).toLocaleString()
+                  : 'Never'}
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  onClick={async () => {
+                    notify('Refreshing all repositories...');
+                    const r = await fetch('/api/admin/rebuild/all', { method: 'POST' });
+                    notify(r.ok ? 'All repositories refreshed' : 'Refresh failed');
+                    loadAll();
+                  }}
+                  className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium hover:bg-zinc-700 cursor-pointer"
+                >
+                  Refresh All Repos
+                </button>
+                <select
+                  value={status?.scheduler?.intervalMinutes ?? 0}
+                  onChange={async (e) => {
+                    const intervalMinutes = Number(e.target.value);
+                    const r = await fetch('/api/admin/scheduler', {
+                      method: 'PUT',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ intervalMinutes }),
+                    });
+                    notify(
+                      r.ok
+                        ? intervalMinutes === 0
+                          ? 'Cron refresh disabled'
+                          : `Cron refresh set to every ${intervalMinutes}m`
+                        : 'Failed to update schedule'
+                    );
+                    loadAll();
+                  }}
+                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200"
+                >
+                  <option value={0}>Cron: Off</option>
+                  <option value={15}>Cron: Every 15 min</option>
+                  <option value={60}>Cron: Every 1 hour</option>
+                  <option value={360}>Cron: Every 6 hours</option>
+                  <option value={1440}>Cron: Every 24 hours</option>
+                </select>
+              </div>
+              {status?.scheduler?.lastError && (
+                <p className="mt-2 text-[11px] text-red-300">{status.scheduler.lastError}</p>
+              )}
             </div>
 
             <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5">
@@ -435,6 +602,63 @@ export default function AdminDashboard() {
                     {status.fdroid.lastError}
                   </pre>
                 </details>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="font-semibold">Desktop Repos &amp; Cron</h2>
+                <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-xs font-medium text-sky-300">
+                  {status?.scheduler?.running ? 'Refreshing...' : 'Live'}
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-zinc-400">
+                Scoop, Homebrew, and APT serve live from DB. Last refresh:{' '}
+                {status?.scheduler?.lastRunAt
+                  ? new Date(status.scheduler.lastRunAt).toLocaleString()
+                  : 'Never'}
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  onClick={async () => {
+                    notify('Refreshing all repositories...');
+                    const r = await fetch('/api/admin/rebuild/all', { method: 'POST' });
+                    notify(r.ok ? 'All repositories refreshed' : 'Refresh failed');
+                    loadAll();
+                  }}
+                  className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium hover:bg-zinc-700 cursor-pointer"
+                >
+                  Refresh All Repos
+                </button>
+                <select
+                  value={status?.scheduler?.intervalMinutes ?? 0}
+                  onChange={async (e) => {
+                    const intervalMinutes = Number(e.target.value);
+                    const r = await fetch('/api/admin/scheduler', {
+                      method: 'PUT',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ intervalMinutes }),
+                    });
+                    notify(
+                      r.ok
+                        ? intervalMinutes === 0
+                          ? 'Cron refresh disabled'
+                          : `Cron refresh set to every ${intervalMinutes}m`
+                        : 'Failed to update schedule'
+                    );
+                    loadAll();
+                  }}
+                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200"
+                >
+                  <option value={0}>Cron: Off</option>
+                  <option value={15}>Cron: Every 15 min</option>
+                  <option value={60}>Cron: Every 1 hour</option>
+                  <option value={360}>Cron: Every 6 hours</option>
+                  <option value={1440}>Cron: Every 24 hours</option>
+                </select>
+              </div>
+              {status?.scheduler?.lastError && (
+                <p className="mt-2 text-[11px] text-red-300">{status.scheduler.lastError}</p>
               )}
             </div>
 
@@ -605,6 +829,68 @@ export default function AdminDashboard() {
                     className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
                   />
                 </div>
+                <div className="sm:col-span-2 grid gap-3 sm:grid-cols-3 rounded-xl border border-zinc-800/80 bg-zinc-950/50 p-3">
+                  <div>
+                    <label className="flex items-center gap-2 text-xs font-medium text-sky-300 mb-1.5">
+                      <input
+                        type="checkbox"
+                        checked={windowsEnabled}
+                        onChange={(e) => setWindowsEnabled(e.target.checked)}
+                      />
+                      Windows (Scoop)
+                    </label>
+                    <input
+                      value={windowsBin}
+                      onChange={(e) => setWindowsBin(e.target.value)}
+                      placeholder="bin (e.g. app.exe)"
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-2 text-xs font-medium text-purple-300">
+                      <input
+                        type="checkbox"
+                        checked={macosEnabled}
+                        onChange={(e) => setMacosEnabled(e.target.checked)}
+                      />
+                      macOS (Homebrew)
+                    </label>
+                    <input
+                      value={macosCaskToken}
+                      onChange={(e) => setMacosCaskToken(e.target.value)}
+                      placeholder="cask token (default: slug)"
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      value={macosAppName}
+                      onChange={(e) => setMacosAppName(e.target.value)}
+                      placeholder="App.app name"
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-2 text-xs font-medium text-amber-300">
+                      <input
+                        type="checkbox"
+                        checked={linuxEnabled}
+                        onChange={(e) => setLinuxEnabled(e.target.checked)}
+                      />
+                      Linux (APT)
+                    </label>
+                    <input
+                      value={linuxPackageName}
+                      onChange={(e) => setLinuxPackageName(e.target.value)}
+                      placeholder="pkg name (default: slug)"
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      value={linuxArch}
+                      onChange={(e) => setLinuxArch(e.target.value)}
+                      placeholder="arch (amd64, arm64, all)"
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                </div>
                 <div>
                   <label className="mb-1 block text-xs text-zinc-400">F-Droid Categories</label>
                   <input
@@ -726,11 +1012,14 @@ export default function AdminDashboard() {
                 <label className="mb-1 block text-xs text-zinc-400">Platform</label>
                 <select
                   value={relPlatform}
-                  onChange={(e) => setRelPlatform(e.target.value as 'ios' | 'android')}
+                  onChange={(e) => setRelPlatform(e.target.value as 'ios' | 'android' | 'windows' | 'macos' | 'linux')}
                   className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
                 >
                   <option value="ios">iOS (.ipa)</option>
                   <option value="android">Android (.apk)</option>
+                  <option value="windows">Windows (Scoop / .zip / .exe)</option>
+                  <option value="macos">macOS (Homebrew / .dmg / .zip)</option>
+                  <option value="linux">Linux (APT / .deb)</option>
                 </select>
               </div>
               <div>
@@ -783,11 +1072,20 @@ export default function AdminDashboard() {
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs text-zinc-400">Artifact (.ipa or .apk)</label>
+                <label className="mb-1 block text-xs text-zinc-400">External Artifact URL (optional — use instead of uploading a file)</label>
                 <input
-                  required
+                  type="url"
+                  value={relExternalUrl}
+                  onChange={(e) => setRelExternalUrl(e.target.value)}
+                  placeholder="https://github.com/org/repo/releases/download/v1.0.0/app.zip"
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs text-zinc-400">Artifact File (optional if External URL is set)</label>
+                <input
                   type="file"
-                  accept=".ipa,.apk"
+                  accept=".ipa,.apk,.zip,.exe,.msi,.dmg,.pkg,.deb"
                   onChange={(e) => setRelFile(e.target.files?.[0] ?? null)}
                   className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
                 />
@@ -875,17 +1173,65 @@ export default function AdminDashboard() {
                     className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs text-zinc-400">Platforms</label>
-                  <select
-                    value={keyPlatforms}
-                    onChange={(e) => setKeyPlatforms(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                  >
-                    <option value="ios,android">iOS &amp; Android</option>
-                    <option value="ios">iOS only</option>
-                    <option value="android">Android only</option>
-                  </select>
+                <div className="sm:col-span-3">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs text-zinc-400">Allowed Platforms</label>
+                    <div className="flex gap-2 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setKeyPlatforms(['ios', 'android', 'windows', 'macos', 'linux'])}
+                        className="text-indigo-400 hover:underline cursor-pointer"
+                      >
+                        All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setKeyPlatforms(['ios', 'android'])}
+                        className="text-indigo-400 hover:underline cursor-pointer"
+                      >
+                        Mobile
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setKeyPlatforms(['windows', 'macos', 'linux'])}
+                        className="text-indigo-400 hover:underline cursor-pointer"
+                      >
+                        Desktop
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-3 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2.5">
+                    {(
+                      [
+                        { id: 'ios', label: 'iOS (.ipa)' },
+                        { id: 'android', label: 'Android (.apk)' },
+                        { id: 'windows', label: 'Windows (Scoop)' },
+                        { id: 'macos', label: 'macOS (Homebrew)' },
+                        { id: 'linux', label: 'Linux (APT)' },
+                      ] as const
+                    ).map((p) => {
+                      const checked = keyPlatforms.includes(p.id);
+                      return (
+                        <label
+                          key={p.id}
+                          className="inline-flex items-center gap-1.5 text-xs text-zinc-200 cursor-pointer select-none"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setKeyPlatforms((prev) => (prev.includes(p.id) ? prev : [...prev, p.id]));
+                              } else {
+                                setKeyPlatforms((prev) => prev.filter((x) => x !== p.id));
+                              }
+                            }}
+                          />
+                          {p.label}
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
                 <div className="sm:col-span-3">
                   <button

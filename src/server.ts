@@ -15,6 +15,7 @@ import { publicRoutes } from './routes/public.js';
 import { releaseRoutes } from './routes/releases.js';
 import { ensureAltstoreDirs, rebuildAltstoreIndex } from './services/altstore.js';
 import { ensureFdroidDirs, syncFdroidMetadata } from './services/fdroid.js';
+import { initScheduler } from './services/scheduler.js';
 
 const FDROID_NO_CACHE_FILES = new Set(['index-v1.jar', 'index-v2.json', 'entry.jar']);
 
@@ -27,6 +28,7 @@ async function main() {
   await ensureFdroidDirs();
   await rebuildAltstoreIndex();
   await syncFdroidMetadata(config);
+  await initScheduler();
 
   const watcher = watchStoreConfig(async (updatedConfig) => {
     console.log('[config] Detected change in apps.config.yaml, syncing outputs...');
@@ -99,6 +101,10 @@ async function main() {
   });
 
   fastify.get('/admin', async (_request, reply) => {
+    return reply.sendFile('index.html');
+  });
+
+  fastify.get('/docs', async (_request, reply) => {
     return reply.sendFile('index.html');
   });
 
