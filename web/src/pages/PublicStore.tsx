@@ -232,11 +232,11 @@ export default function PublicStore() {
             </p>
             <div className="mt-4 flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2">
               <code className="flex-1 truncate text-xs text-sky-300">
-                {store ? `scoop bucket add ${store.bucketName || 'storefront'} ${store.baseUrl}/scoop.git` : 'Loading...'}
+                {store ? `scoop bucket add ${store.bucketName || 'storefront'} ${store.baseUrl}/scoop/bucket.git` : 'Loading...'}
               </code>
               <button
                 onClick={() =>
-                  store && copyText('scoop', `scoop bucket add ${store.bucketName || 'storefront'} ${store.baseUrl}/scoop.git`)
+                  store && copyText('scoop', `scoop bucket add ${store.bucketName || 'storefront'} ${store.baseUrl}/scoop/bucket.git`)
                 }
                 className="inline-flex items-center gap-1 rounded-md bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700 cursor-pointer"
               >
@@ -411,13 +411,13 @@ export default function PublicStore() {
                   </div>
                   <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2">
                     <code className="flex-1 overflow-x-auto text-xs text-zinc-300 whitespace-nowrap">
-                      scoop bucket add {store?.bucketName || 'storefront'} {store?.baseUrl}/scoop.git; scoop install {store?.bucketName || 'storefront'}/{selectedApp.slug}
+                      scoop bucket add {store?.bucketName || 'storefront'} {store?.baseUrl}/scoop/bucket.git; scoop install {store?.bucketName || 'storefront'}/{selectedApp.slug}
                     </code>
                     <button
                       onClick={() =>
                         copyText(
                           'win-cmd',
-                          `scoop bucket add ${store?.bucketName || 'storefront'} ${store?.baseUrl}/scoop.git; scoop install ${store?.bucketName || 'storefront'}/${selectedApp.slug}`
+                          `scoop bucket add ${store?.bucketName || 'storefront'} ${store?.baseUrl}/scoop/bucket.git; scoop install ${store?.bucketName || 'storefront'}/${selectedApp.slug}`
                         )
                       }
                       className="shrink-0 rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-700 cursor-pointer"

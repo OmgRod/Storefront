@@ -286,13 +286,13 @@ export default function AppDetailPage({ slug }: { slug: string }) {
               <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2">
                 <span className="text-xs font-medium text-sky-300 shrink-0">Windows (Scoop):</span>
                 <code className="flex-1 overflow-x-auto text-xs text-zinc-300 whitespace-nowrap">
-                  scoop bucket add {store.bucketName || 'storefront'} {store.baseUrl}/scoop.git; scoop install {store.bucketName || 'storefront'}/{app.slug}
+                  scoop bucket add {store.bucketName || 'storefront'} {store.baseUrl}/scoop/bucket.git; scoop install {store.bucketName || 'storefront'}/{app.slug}
                 </code>
                 <button
                   onClick={() =>
                     copyText(
                       'scoop',
-                      `scoop bucket add ${store.bucketName || 'storefront'} ${store.baseUrl}/scoop.git; scoop install ${store.bucketName || 'storefront'}/${app.slug}`
+                      `scoop bucket add ${store.bucketName || 'storefront'} ${store.baseUrl}/scoop/bucket.git; scoop install ${store.bucketName || 'storefront'}/${app.slug}`
                     )
                   }
                   className="shrink-0 inline-flex items-center gap-1 rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-700 cursor-pointer"

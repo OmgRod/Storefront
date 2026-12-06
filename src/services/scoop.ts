@@ -20,6 +20,44 @@ export function getScoopRepoDir(): string {
   return path.join(env.dataDir, 'scoop-bucket');
 }
 
+async function detectExeInZip(zipUrlOrPath: string): Promise<string | null> {
+  try {
+    let localPath = zipUrlOrPath;
+    let tempFile: string | null = null;
+    if (zipUrlOrPath.startsWith('http://') || zipUrlOrPath.startsWith('https://')) {
+      const resp = await fetch(zipUrlOrPath, { redirect: 'follow' });
+      if (!resp.ok || !resp.body) return null;
+      tempFile = path.join(env.dataDir, 'tmp', `scoop-inspect-${Date.now()}.zip`);
+      await fs.mkdir(path.dirname(tempFile), { recursive: true });
+      const buf = Buffer.from(await resp.arrayBuffer());
+      await fs.writeFile(tempFile, buf);
+      localPath = tempFile;
+    }
+
+    try {
+      const { stdout } = await execFileAsync(
+        'python3',
+        ['-c', 'import zipfile, sys; print("\\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))', localPath],
+        { timeout: 10000 }
+      );
+      const exes = stdout
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter((s) => s.toLowerCase().endsWith('.exe') && !s.toLowerCase().includes('unins'));
+      if (exes.length === 0) return null;
+      // Prefer top-level .exe
+      exes.sort((a, b) => a.split('/').length - b.split('/').length);
+      return exes[0];
+    } finally {
+      if (tempFile) {
+        await fs.unlink(tempFile).catch(() => {});
+      }
+    }
+  } catch {
+    return null;
+  }
+}
+
 export async function buildScoopManifest(appSlug: string) {
   const app = await getAppFromDb(appSlug);
   if (!app || !app.windows?.enabled) {
@@ -42,17 +80,30 @@ export async function buildScoopManifest(appSlug: string) {
   }
 
   const config = getStoreConfig();
+  const downloadUrl = getDownloadUrl(config.baseUrl, latest);
+  let exePath = app.windows.bin || null;
+
+  if (!exePath && latest.file_name.toLowerCase().endsWith('.zip')) {
+    const localZip = path.join(env.dataDir, 'releases', 'windows', app.slug, latest.file_name);
+    const hasLocal = await fs
+      .access(localZip)
+      .then(() => true)
+      .catch(() => false);
+    exePath = await detectExeInZip(hasLocal ? localZip : downloadUrl);
+  }
+
   const manifest: Record<string, unknown> = {
     version: latest.version,
     description: app.subtitle || app.description || latest.description || app.name,
     homepage: config.baseUrl,
     license: app.android?.license || 'Unknown',
-    url: getDownloadUrl(config.baseUrl, latest),
+    url: downloadUrl,
     hash: latest.sha256,
   };
 
-  if (app.windows.bin) {
-    manifest.bin = app.windows.bin;
+  if (exePath) {
+    manifest.bin = [[exePath, app.slug]];
+    manifest.shortcuts = [[exePath, app.name]];
   }
 
   return manifest;
