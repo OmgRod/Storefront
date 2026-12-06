@@ -40,7 +40,7 @@ export async function rebuildAltstoreIndex(): Promise<{ appCount: number; versio
       const versions = appReleases.map((rel) => ({
         version: rel.version,
         date: rel.created_at.toISOString(),
-        localizedDescription: stripMarkdown(rel.description || rel.title),
+        localizedDescription: stripMarkdown(rel.description?.trim() ? rel.description : rel.title),
         downloadURL: rel.external_url
           ? rel.external_url
           : `${config.baseUrl}/altstore/ipa/${encodeURIComponent(app.slug)}/${encodeURIComponent(rel.file_name)}`,
@@ -80,6 +80,7 @@ export async function rebuildAltstoreIndex(): Promise<{ appCount: number; versio
     subtitle: config.storeSubtitle,
     description: config.storeDescription,
     identifier: config.altstoreIdentifier,
+    apiVersion: 'v2',
     sourceURL: `${config.baseUrl}/altstore/index.json`,
     iconURL: config.storeIconUrl,
     ...(config.storeHeaderUrl ? { headerURL: config.storeHeaderUrl } : {}),
