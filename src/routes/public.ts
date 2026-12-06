@@ -29,67 +29,6 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
     return { status: 'ok' };
   });
 
-  fastify.get('/fdroid/repo', async (_request, reply) => {
-    const config = getStoreConfig();
-    return reply.type('text/plain; charset=utf-8').send(
-      [
-        `${config.storeName} F-Droid Repository`,
-        '',
-        `Repo URL: ${config.baseUrl}/fdroid/repo`,
-        `Index v2: ${config.baseUrl}/fdroid/repo/index-v2.json`,
-        `Index v1: ${config.baseUrl}/fdroid/repo/index-v1.jar`,
-        '',
-      ].join('\n')
-    );
-  });
-
-  fastify.get('/fdroid/repo/', async (_request, reply) => {
-    const repoRoot = path.resolve(env.fdroidDir, 'repo');
-    try {
-      const entries = await fsp.readdir(repoRoot);
-      return reply.type('text/plain; charset=utf-8').send(entries.join('\n') + '\n');
-    } catch {
-      return reply.code(404).send({ error: 'F-Droid repo directory not found' });
-    }
-  });
-
-  fastify.get<{ Params: { '*': string } }>('/fdroid/repo/*', async (request, reply) => {
-    const relPath = request.params['*'] || '';
-    const repoRoot = path.resolve(env.fdroidDir, 'repo');
-    const targetPath = path.resolve(repoRoot, relPath);
-
-    if (!targetPath.startsWith(repoRoot + path.sep) && targetPath !== repoRoot) {
-      return reply.code(403).send({ error: 'Forbidden' });
-    }
-
-    try {
-      const stat = await fsp.stat(targetPath);
-      if (stat.isDirectory()) {
-        const entries = await fsp.readdir(targetPath);
-        return reply.type('text/plain; charset=utf-8').send(entries.join('\n') + '\n');
-      }
-
-      const base = path.basename(targetPath);
-      if (base === 'index-v1.jar' || base === 'index-v2.json' || base === 'entry.jar') {
-        reply.header('Cache-Control', 'no-cache');
-      }
-      if (base.endsWith('.apk')) {
-        reply.type('application/vnd.android.package-archive');
-      } else if (base.endsWith('.jar')) {
-        reply.type('application/java-archive');
-      } else if (base.endsWith('.json')) {
-        reply.type('application/json');
-      } else if (base.endsWith('.xml')) {
-        reply.type('application/xml');
-      } else if (base.endsWith('.png')) {
-        reply.type('image/png');
-      }
-      return reply.send(fs.createReadStream(targetPath));
-    } catch {
-      return reply.code(404).send({ error: 'File not found in F-Droid repo' });
-    }
-  });
-
   fastify.get('/api/public/fdroid-qr.svg', async (_request, reply) => {
     const config = getStoreConfig();
     const fdroidUrl = `${config.baseUrl}/fdroid/repo`;
