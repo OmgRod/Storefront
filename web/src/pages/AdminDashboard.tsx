@@ -58,6 +58,9 @@ interface ReleaseItem {
   platform: string;
   version: string;
   version_code: number | null;
+  title?: string;
+  description?: string;
+  min_os_version?: string | null;
   file_name: string;
   file_size: string;
   created_at: string;
@@ -116,6 +119,13 @@ export default function AdminDashboard() {
   const [relApp, setRelApp] = useState('');
   const [relPlatforms, setRelPlatforms] = useState<Array<'ios' | 'android' | 'windows' | 'macos' | 'linux'>>(['ios']);
   const [relArtifacts, setRelArtifacts] = useState<Record<string, { externalUrl: string; file: File | null }>>({});
+  const [editingGroup, setEditingGroup] = useState<{
+    ids: number[];
+    app_slug: string;
+    version: string;
+    title: string;
+    description: string;
+  } | null>(null);
   const [relVersion, setRelVersion] = useState('');
   const [relVersionCode, setRelVersionCode] = useState('');
   const [relTitle, setRelTitle] = useState('');
@@ -339,6 +349,40 @@ export default function AdminDashboard() {
       loadAll();
     } finally {
       setUploadingRel(false);
+    }
+  };
+
+  const handleSaveReleaseGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingGroup) return;
+    for (const id of editingGroup.ids) {
+      const res = await fetch(`/api/admin/releases/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          version: editingGroup.version.trim(),
+          title: editingGroup.title.trim(),
+          description: editingGroup.description,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        notify(data.error || 'Failed to update release');
+        return;
+      }
+    }
+    notify('Release group updated!');
+    setEditingGroup(null);
+    loadAll();
+  };
+
+  const deleteRelease = async (id: number) => {
+    const res = await fetch(`/api/admin/releases/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      notify('Release deleted');
+      loadAll();
+    } else {
+      notify('Failed to delete release');
     }
   };
 
@@ -1154,6 +1198,60 @@ export default function AdminDashboard() {
         {tab === 'releases' && (
           <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
             <h2 className="mb-4 text-base font-semibold">Recent Releases (Grouped by Version)</h2>
+            {editingGroup && (
+              <form
+                onSubmit={handleSaveReleaseGroup}
+                className="mb-6 rounded-xl border border-indigo-500/40 bg-zinc-950/80 p-4 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-indigo-300">
+                    Editing {editingGroup.app_slug} v{editingGroup.version} ({editingGroup.ids.length} platform
+                    {editingGroup.ids.length === 1 ? '' : 's'})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setEditingGroup(null)}
+                    className="text-xs text-zinc-400 hover:text-white cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs text-zinc-400">Version</label>
+                    <input
+                      required
+                      value={editingGroup.version}
+                      onChange={(e) => setEditingGroup({ ...editingGroup, version: e.target.value })}
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs text-zinc-400">Title</label>
+                    <input
+                      value={editingGroup.title}
+                      onChange={(e) => setEditingGroup({ ...editingGroup, title: e.target.value })}
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Release Notes (Markdown supported)</label>
+                  <textarea
+                    rows={4}
+                    value={editingGroup.description}
+                    onChange={(e) => setEditingGroup({ ...editingGroup, description: e.target.value })}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 cursor-pointer"
+                >
+                  Save Changes
+                </button>
+              </form>
+            )}
             {releases.length === 0 ? (
               <p className="py-4 text-sm text-zinc-500">No releases uploaded yet.</p>
             ) : (
@@ -1166,6 +1264,8 @@ export default function AdminDashboard() {
                         key: string;
                         app_slug: string;
                         version: string;
+                        title: string;
+                        description: string;
                         created_at: string;
                         items: ReleaseItem[];
                       }
@@ -1177,11 +1277,16 @@ export default function AdminDashboard() {
                         key,
                         app_slug: r.app_slug,
                         version: r.version,
+                        title: r.title || `v${r.version}`,
+                        description: r.description || '',
                         created_at: r.created_at,
                         items: [],
                       };
                     }
                     acc[key].items.push(r);
+                    if (!acc[key].description && r.description) {
+                      acc[key].description = r.description;
+                    }
                     if (new Date(r.created_at) > new Date(acc[key].created_at)) {
                       acc[key].created_at = r.created_at;
                     }
@@ -1199,9 +1304,25 @@ export default function AdminDashboard() {
                           v{group.version}
                         </span>
                       </div>
-                      <span className="text-xs text-zinc-400">
-                        {new Date(group.created_at).toLocaleString()}
-                      </span>
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs text-zinc-400">
+                          {new Date(group.created_at).toLocaleString()}
+                        </span>
+                        <button
+                          onClick={() =>
+                            setEditingGroup({
+                              ids: group.items.map((i) => i.id),
+                              app_slug: group.app_slug,
+                              version: group.version,
+                              title: group.title,
+                              description: group.description,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-700 cursor-pointer"
+                        >
+                          <Pencil className="h-3 w-3" /> Edit
+                        </button>
+                      </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {group.items.map((item) => (
@@ -1212,6 +1333,13 @@ export default function AdminDashboard() {
                           <span className="font-semibold uppercase text-zinc-200">{item.platform}</span>
                           <span className="font-mono text-zinc-400">{item.file_name}</span>
                           <span className="text-zinc-500">({formatBytes(item.file_size)})</span>
+                          <button
+                            onClick={() => deleteRelease(item.id)}
+                            title="Delete this platform release"
+                            className="text-zinc-500 hover:text-red-400 cursor-pointer"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
                         </div>
                       ))}
                     </div>

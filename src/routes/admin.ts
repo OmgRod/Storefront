@@ -102,6 +102,86 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
     return { releases: rows };
   });
 
+  fastify.put<{
+    Params: { id: string };
+    Body: {
+      version?: string;
+      versionCode?: number | null;
+      title?: string;
+      description?: string;
+      minOsVersion?: string | null;
+    };
+  }>('/api/admin/releases/:id', async (request, reply) => {
+    const id = Number(request.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ error: 'Invalid release ID' });
+    }
+
+    const { rows: existingRows } = await pool.query(
+      'SELECT id, platform, version, version_code, title, description, min_os_version FROM releases WHERE id = $1',
+      [id]
+    );
+    const existing = existingRows[0];
+    if (!existing) {
+      return reply.code(404).send({ error: 'Release not found' });
+    }
+
+    const b = request.body || {};
+    const version = b.version !== undefined ? b.version.trim() : existing.version;
+    if (!version) {
+      return reply.code(400).send({ error: 'Version cannot be empty' });
+    }
+    const versionCode =
+      b.versionCode !== undefined ? b.versionCode : existing.version_code;
+    const title = b.title !== undefined ? b.title.trim() : existing.title;
+    const description =
+      b.description !== undefined ? b.description : existing.description;
+    const minOsVersion =
+      b.minOsVersion !== undefined ? b.minOsVersion?.trim() || null : existing.min_os_version;
+
+    const { rows } = await pool.query(
+      `UPDATE releases
+       SET version = $1, version_code = $2, title = $3, description = $4, min_os_version = $5
+       WHERE id = $6
+       RETURNING id, app_slug, platform, version, version_code, title, description,
+                 min_os_version, file_name, file_size, sha256, external_url, created_at`,
+      [version, versionCode, title, description, minOsVersion, id]
+    );
+
+    if (existing.platform === 'ios') {
+      await rebuildAltstoreIndex();
+    } else if (existing.platform === 'android') {
+      await syncFdroidMetadata();
+      enqueueFdroidUpdate();
+    }
+
+    return { ok: true, release: rows[0] };
+  });
+
+  fastify.delete<{ Params: { id: string } }>('/api/admin/releases/:id', async (request, reply) => {
+    const id = Number(request.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ error: 'Invalid release ID' });
+    }
+
+    const { rows } = await pool.query(
+      'DELETE FROM releases WHERE id = $1 RETURNING id, platform',
+      [id]
+    );
+    if (rows.length === 0) {
+      return reply.code(404).send({ error: 'Release not found' });
+    }
+
+    if (rows[0].platform === 'ios') {
+      await rebuildAltstoreIndex();
+    } else if (rows[0].platform === 'android') {
+      await syncFdroidMetadata();
+      enqueueFdroidUpdate();
+    }
+
+    return { ok: true };
+  });
+
   fastify.post('/api/admin/uploads', async (request, reply) => {
     const file = await request.file();
     if (!file) {
