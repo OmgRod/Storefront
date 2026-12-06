@@ -158,6 +158,120 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
     return { ok: true, release: rows[0] };
   });
 
+  fastify.post<{ Params: { id: string } }>(
+    '/api/admin/releases/:id/artifact',
+    async (request, reply) => {
+      const id = Number(request.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        return reply.code(400).send({ error: 'Invalid release ID' });
+      }
+
+      const { rows: existingRows } = await pool.query(
+        'SELECT id, app_slug, platform, version, file_name FROM releases WHERE id = $1',
+        [id]
+      );
+      const existing = existingRows[0];
+      if (!existing) {
+        return reply.code(404).send({ error: 'Release not found' });
+      }
+
+      let tempFilePath: string | null = null;
+      let uploadedFileName = '';
+      let externalUrl = '';
+      let sha256 = '';
+      let fileSize = 0;
+
+      const tmpDir = path.join(env.dataDir, 'tmp');
+      await fs.mkdir(tmpDir, { recursive: true });
+
+      try {
+        if (request.isMultipart()) {
+          for await (const part of request.parts()) {
+            if (part.type === 'file') {
+              uploadedFileName = part.filename || '';
+              tempFilePath = path.join(tmpDir, `replace-${crypto.randomUUID()}.bin`);
+              const hash = crypto.createHash('sha256');
+              const ws = fsSync.createWriteStream(tempFilePath);
+              part.file.on('data', (chunk: Buffer) => hash.update(chunk));
+              await pipeline(part.file, ws);
+              sha256 = hash.digest('hex');
+              fileSize = (await fs.stat(tempFilePath)).size;
+            } else if (part.fieldname === 'externalUrl') {
+              externalUrl = String(part.value ?? '').trim();
+            }
+          }
+        } else if (request.body && typeof request.body === 'object') {
+          const body = request.body as Record<string, unknown>;
+          if (typeof body.externalUrl === 'string') {
+            externalUrl = body.externalUrl.trim();
+          }
+        }
+
+        if (!tempFilePath && !externalUrl) {
+          return reply.code(400).send({ error: 'Provide either a file or an externalUrl' });
+        }
+
+        let finalFileName = existing.file_name;
+        if (tempFilePath) {
+          finalFileName = path.basename(uploadedFileName || existing.file_name);
+          const destDir =
+            existing.platform === 'ios'
+              ? path.join(env.altstoreDir, 'ipa', existing.app_slug)
+              : existing.platform === 'android'
+              ? path.join(env.fdroidDir, 'repo')
+              : path.join(env.dataDir, 'releases', existing.platform, existing.app_slug);
+          await fs.mkdir(destDir, { recursive: true });
+          await fs.rename(tempFilePath, path.join(destDir, finalFileName));
+          tempFilePath = null;
+        } else if (externalUrl) {
+          const parsed = new URL(externalUrl);
+          finalFileName = path.basename(parsed.pathname) || existing.file_name;
+          const resp = await fetch(externalUrl, { redirect: 'follow' });
+          if (!resp.ok || !resp.body) {
+            return reply.code(400).send({ error: `External URL returned HTTP ${resp.status}` });
+          }
+          const hash = crypto.createHash('sha256');
+          const chunks: Buffer[] = [];
+          for await (const chunk of resp.body as unknown as AsyncIterable<Uint8Array>) {
+            const buf = Buffer.from(chunk);
+            hash.update(buf);
+            chunks.push(buf);
+            fileSize += buf.length;
+          }
+          sha256 = hash.digest('hex');
+          if (existing.platform === 'android') {
+            await fs.mkdir(path.join(env.fdroidDir, 'repo'), { recursive: true });
+            await fs.writeFile(
+              path.join(env.fdroidDir, 'repo', finalFileName),
+              Buffer.concat(chunks)
+            );
+          }
+        }
+
+        const { rows } = await pool.query(
+          `UPDATE releases
+           SET file_name = $1, file_size = $2, sha256 = $3, external_url = $4
+           WHERE id = $5
+           RETURNING id, app_slug, platform, version, file_name, file_size, sha256, external_url`,
+          [finalFileName, String(fileSize), sha256, externalUrl || null, id]
+        );
+
+        if (existing.platform === 'ios') {
+          await rebuildAltstoreIndex();
+        } else if (existing.platform === 'android') {
+          await syncFdroidMetadata();
+          enqueueFdroidUpdate();
+        }
+
+        return { ok: true, release: rows[0] };
+      } finally {
+        if (tempFilePath) {
+          await fs.unlink(tempFilePath).catch(() => {});
+        }
+      }
+    }
+  );
+
   fastify.delete<{ Params: { id: string } }>('/api/admin/releases/:id', async (request, reply) => {
     const id = Number(request.params.id);
     if (!Number.isInteger(id) || id <= 0) {

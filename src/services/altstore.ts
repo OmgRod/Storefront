@@ -16,7 +16,7 @@ export async function rebuildAltstoreIndex(): Promise<{ appCount: number; versio
 
   const { rows: releases } = await pool.query<ReleaseRecord>(
     `SELECT id, app_slug, platform, version, version_code, title, description,
-            min_os_version, file_name, file_size, sha256, created_at
+            min_os_version, file_name, file_size, sha256, external_url, created_at
      FROM releases
      WHERE platform = 'ios'
      ORDER BY created_at DESC`

@@ -121,11 +121,15 @@ export default function AdminDashboard() {
   const [relArtifacts, setRelArtifacts] = useState<Record<string, { externalUrl: string; file: File | null }>>({});
   const [editingGroup, setEditingGroup] = useState<{
     ids: number[];
+    items: ReleaseItem[];
     app_slug: string;
     version: string;
     title: string;
     description: string;
   } | null>(null);
+  const [replaceArtifacts, setReplaceArtifacts] = useState<
+    Record<number, { externalUrl: string; file: File | null }>
+  >({});
   const [relVersion, setRelVersion] = useState('');
   const [relVersionCode, setRelVersionCode] = useState('');
   const [relTitle, setRelTitle] = useState('');
@@ -1250,6 +1254,76 @@ export default function AdminDashboard() {
                 >
                   Save Changes
                 </button>
+                <div className="border-t border-zinc-800 pt-3 space-y-2">
+                  <p className="text-xs font-medium text-zinc-400">Replace Artifact File or External URL</p>
+                  {editingGroup.items.map((item) => {
+                    const rep = replaceArtifacts[item.id] || { externalUrl: '', file: null };
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/70 p-2.5"
+                      >
+                        <span className="w-16 text-xs font-semibold uppercase text-indigo-300">
+                          {item.platform}
+                        </span>
+                        <input
+                          type="url"
+                          value={rep.externalUrl}
+                          onChange={(e) =>
+                            setReplaceArtifacts((prev) => ({
+                              ...prev,
+                              [item.id]: { ...rep, externalUrl: e.target.value },
+                            }))
+                          }
+                          placeholder="New external URL (optional)"
+                          className="flex-1 min-w-[180px] rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs"
+                        />
+                        <input
+                          type="file"
+                          onChange={(e) =>
+                            setReplaceArtifacts((prev) => ({
+                              ...prev,
+                              [item.id]: { ...rep, file: e.target.files?.[0] ?? null },
+                            }))
+                          }
+                          className="text-xs text-zinc-300"
+                        />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!rep.file && !rep.externalUrl.trim()) {
+                              notify('Select a file or enter an external URL');
+                              return;
+                            }
+                            const fd = new FormData();
+                            if (rep.externalUrl.trim()) fd.append('externalUrl', rep.externalUrl.trim());
+                            if (rep.file) fd.append('file', rep.file);
+                            notify(`Replacing ${item.platform} artifact...`);
+                            const res = await fetch(`/api/admin/releases/${item.id}/artifact`, {
+                              method: 'POST',
+                              body: fd,
+                            });
+                            const data = await res.json().catch(() => ({}));
+                            if (!res.ok) {
+                              notify(data.error || 'Replace failed');
+                              return;
+                            }
+                            notify(`${item.platform} artifact replaced!`);
+                            setReplaceArtifacts((prev) => {
+                              const next = { ...prev };
+                              delete next[item.id];
+                              return next;
+                            });
+                            loadAll();
+                          }}
+                          className="rounded bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700 cursor-pointer"
+                        >
+                          Replace
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               </form>
             )}
             {releases.length === 0 ? (
@@ -1312,6 +1386,7 @@ export default function AdminDashboard() {
                           onClick={() =>
                             setEditingGroup({
                               ids: group.items.map((i) => i.id),
+                              items: group.items,
                               app_slug: group.app_slug,
                               version: group.version,
                               title: group.title,
