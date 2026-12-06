@@ -12,13 +12,15 @@ import { buildScoopBucketIndex, buildScoopManifest } from '../services/scoop.js'
 import { ReleaseRecord } from '../types.js';
 
 function getLocalReleasePath(rel: ReleaseRecord): string {
+  const safeSlug = path.basename(rel.app_slug);
+  const safeFile = path.basename(rel.file_name);
   if (rel.platform === 'ios') {
-    return path.join(env.altstoreDir, 'ipa', rel.app_slug, rel.file_name);
+    return path.join(env.altstoreDir, 'ipa', safeSlug, safeFile);
   }
   if (rel.platform === 'android') {
-    return path.join(env.fdroidDir, 'repo', rel.file_name);
+    return path.join(env.fdroidDir, 'repo', safeFile);
   }
-  return path.join(env.dataDir, 'releases', rel.platform, rel.app_slug, rel.file_name);
+  return path.join(env.dataDir, 'releases', path.basename(rel.platform), safeSlug, safeFile);
 }
 
 export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
@@ -60,7 +62,15 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
       }
 
       if (rel.external_url) {
-        return reply.redirect(rel.external_url);
+        try {
+          const parsed = new URL(rel.external_url);
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            return reply.redirect(rel.external_url);
+          }
+        } catch {
+          // Fall through to 400
+        }
+        return reply.code(400).send({ error: 'Invalid external release URL' });
       }
 
       const filePath = getLocalReleasePath(rel);
@@ -70,7 +80,8 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
         return reply.code(404).send({ error: 'Release file not found on disk' });
       }
 
-      reply.header('Content-Disposition', `attachment; filename="${rel.file_name}"`);
+      const safeFilename = path.basename(rel.file_name).replace(/["\r\n\\]/g, '');
+      reply.header('Content-Disposition', `attachment; filename="${safeFilename}"`);
       return reply.send(fs.createReadStream(filePath));
     }
   );

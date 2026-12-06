@@ -91,6 +91,17 @@ async function main() {
     root: uploadsDir,
     prefix: '/uploads/',
     decorateReply: false,
+    setHeaders: (res) => {
+      res.setHeader('Content-Security-Policy', 'sandbox');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+    },
+  });
+
+  fastify.addHook('onSend', async (_request, reply, payload) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+    return payload;
   });
 
   // Serve frontend static assets
