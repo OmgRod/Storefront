@@ -1584,12 +1584,33 @@ export default function AdminDashboard() {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs text-zinc-400">Image URL (3:2 banner, optional)</label>
-                  <input
-                    value={newsImage}
-                    onChange={(e) => setNewsImage(e.target.value)}
-                    placeholder="https://apps.omgrod.me/uploads/..."
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                  />
+                  <div className="flex gap-2">
+                    <input
+                      value={newsImage}
+                      onChange={(e) => setNewsImage(e.target.value)}
+                      placeholder="https://apps.omgrod.me/uploads/..."
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                    />
+                    <label className="shrink-0 inline-flex items-center rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700 cursor-pointer">
+                      Upload
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          try {
+                            const url = await uploadImage(f);
+                            setNewsImage(url);
+                            notify('Image uploaded');
+                          } catch {
+                            notify('Image upload failed');
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
                 </div>
                 <div>
                   <label className="mb-1 block text-xs text-zinc-400">Link URL (optional)</label>
