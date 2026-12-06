@@ -287,7 +287,10 @@ export default function PublicStore() {
               {catalog.apps.map((app) => (
                 <article
                   key={app.slug}
-                  className="flex flex-col rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5 transition hover:border-zinc-700"
+                  onClick={() => {
+                    window.location.href = `/apps/${encodeURIComponent(app.slug)}`;
+                  }}
+                  className="flex flex-col rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5 transition hover:border-zinc-600 cursor-pointer"
                 >
                   <div className="flex items-center gap-3.5">
                     <img
@@ -335,7 +338,10 @@ export default function PublicStore() {
                   </div>
                   {(app.ios?.latest || app.android?.latest || app.windows?.latest || app.macos?.latest || app.linux?.latest) && (
                     <button
-                      onClick={() => setSelectedApp(app)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedApp(app);
+                      }}
                       className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800/80 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition cursor-pointer"
                     >
                       <Terminal className="h-3.5 w-3.5" />

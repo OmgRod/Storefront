@@ -212,6 +212,75 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
     }
   );
 
+  fastify.get<{ Params: { slug: string } }>('/api/public/apps/:slug', async (request, reply) => {
+    const config = getStoreConfig();
+    const dbApps = await listAppsFromDb();
+    const app = dbApps.find((a) => a.slug === request.params.slug);
+    if (!app) {
+      return reply.code(404).send({ error: 'App not found' });
+    }
+
+    const { rows: releases } = await pool.query<ReleaseRecord>(
+      `SELECT id, app_slug, platform, version, version_code, title, description,
+              min_os_version, file_name, file_size, sha256, external_url, created_at
+       FROM releases
+       WHERE app_slug = $1
+       ORDER BY created_at DESC`,
+      [app.slug]
+    );
+
+    return {
+      store: {
+        baseUrl: config.baseUrl,
+        name: config.storeName,
+        altstoreUrl: `${config.baseUrl}/altstore/index.json`,
+        fdroidUrl: `${config.baseUrl}/fdroid/repo`,
+      },
+      app: {
+        slug: app.slug,
+        name: app.name,
+        developerName: app.developerName,
+        subtitle: app.subtitle,
+        description: app.description,
+        iconUrl: app.iconUrl,
+        tintColor: app.tintColor ?? config.tintColor ?? '#4F46E5',
+        screenshotUrls: app.screenshotUrls ?? [],
+        ios: app.ios?.enabled
+          ? { bundleIdentifier: app.ios.bundleIdentifier }
+          : null,
+        android: app.android?.enabled
+          ? {
+              packageName: app.android.packageName,
+              categories: app.android.categories ?? [],
+              license: app.android.license ?? null,
+              sourceCodeUrl: app.android.sourceCodeUrl ?? null,
+            }
+          : null,
+        windows: app.windows?.enabled
+          ? {
+              bin: app.windows.bin ?? null,
+              scoopManifestUrl: `${config.baseUrl}/scoop/${encodeURIComponent(app.slug)}.json`,
+            }
+          : null,
+        macos: app.macos?.enabled
+          ? {
+              caskToken: app.macos.caskToken || app.slug,
+              appName: app.macos.appName ?? null,
+              homebrewCaskUrl: `${config.baseUrl}/homebrew/Casks/${encodeURIComponent(app.macos.caskToken || app.slug)}.rb`,
+            }
+          : null,
+        linux: app.linux?.enabled
+          ? {
+              packageName: app.linux.packageName || app.slug,
+              arch: app.linux.arch || 'amd64',
+              aptRepoUrl: `${config.baseUrl}/apt`,
+            }
+          : null,
+      },
+      releases,
+    };
+  });
+
   fastify.get('/api/public/catalog', async () => {
     const config = getStoreConfig();
     const dbApps = await listAppsFromDb();
