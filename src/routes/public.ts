@@ -8,7 +8,7 @@ import { listAppsFromDb } from '../db/apps.js';
 import { pool } from '../db/index.js';
 import { buildAptPackages, buildAptPackagesGz, buildAptRelease } from '../services/apt.js';
 import { buildHomebrewCask } from '../services/homebrew.js';
-import { buildScoopBucketIndex, buildScoopManifest } from '../services/scoop.js';
+import { buildScoopBucketIndex, buildScoopManifest, getScoopRepoDir } from '../services/scoop.js';
 import { ReleaseRecord } from '../types.js';
 
 function getLocalReleasePath(rel: ReleaseRecord): string {
@@ -87,6 +87,24 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // --- Windows Scoop Bucket ---
+  fastify.get<{ Params: { '*': string } }>('/scoop.git/*', async (request, reply) => {
+    const relPath = request.params['*'] || '';
+    const gitRoot = path.resolve(getScoopRepoDir(), '.git');
+    const targetPath = path.resolve(gitRoot, relPath);
+    if (!targetPath.startsWith(gitRoot + path.sep) && targetPath !== gitRoot) {
+      return reply.code(403).send({ error: 'Forbidden' });
+    }
+    try {
+      const stat = await fsp.stat(targetPath);
+      if (stat.isDirectory()) {
+        return reply.code(404).send({ error: 'Not found' });
+      }
+      return reply.send(fs.createReadStream(targetPath));
+    } catch {
+      return reply.code(404).send({ error: 'Not found' });
+    }
+  });
+
   fastify.get('/scoop/index.json', async () => {
     return buildScoopBucketIndex();
   });
@@ -272,6 +290,11 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
       store: {
         baseUrl: config.baseUrl,
         name: config.storeName,
+        bucketName:
+          config.storeName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '') || 'storefront',
         altstoreUrl: `${config.baseUrl}/altstore/index.json`,
         fdroidUrl: `${config.baseUrl}/fdroid/repo`,
       },
@@ -388,6 +411,11 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
       store: {
         baseUrl: config.baseUrl,
         name: config.storeName,
+        bucketName:
+          config.storeName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '') || 'storefront',
         subtitle: config.storeSubtitle,
         description: config.storeDescription,
         iconUrl: config.storeIconUrl,

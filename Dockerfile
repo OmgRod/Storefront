@@ -24,6 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fdroidserver \
     ca-certificates \
     curl \
+    git \
     && rm -rf /var/lib/apt/lists/* \
     && sed -i 's/raise ResParserError("res1 must be zero!")/pass/' /usr/lib/python3/dist-packages/androguard/core/bytecodes/axml/__init__.py
 

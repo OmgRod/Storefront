@@ -26,6 +26,7 @@ interface CatalogData {
   store: {
     baseUrl: string;
     name: string;
+    bucketName?: string;
     subtitle: string;
     description: string;
     iconUrl: string;
@@ -227,15 +228,15 @@ export default function PublicStore() {
           <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5">
             <h2 className="text-base font-semibold">Windows — Scoop</h2>
             <p className="mt-1 text-sm text-zinc-400">
-              Install Windows apps directly from their Scoop manifest URL.
+              Add this Git-backed Scoop bucket to install and auto-update Windows apps.
             </p>
             <div className="mt-4 flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2">
               <code className="flex-1 truncate text-xs text-sky-300">
-                {store?.scoopUrl ?? (store ? `${store.baseUrl}/scoop/index.json` : 'Loading...')}
+                {store ? `scoop bucket add ${store.bucketName || 'storefront'} ${store.baseUrl}/scoop.git` : 'Loading...'}
               </code>
               <button
                 onClick={() =>
-                  store && copyText('scoop', store.scoopUrl ?? `${store.baseUrl}/scoop/index.json`)
+                  store && copyText('scoop', `scoop bucket add ${store.bucketName || 'storefront'} ${store.baseUrl}/scoop.git`)
                 }
                 className="inline-flex items-center gap-1 rounded-md bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700 cursor-pointer"
               >
@@ -244,7 +245,7 @@ export default function PublicStore() {
               </button>
             </div>
             <p className="mt-3 text-xs text-zinc-400">
-              Run <code className="text-zinc-200">scoop install &lt;manifest-url&gt;</code> for any Windows-enabled app below.
+              Then run <code className="text-zinc-200">scoop install {store?.bucketName || 'storefront'}/&lt;app&gt;</code> for any Windows-enabled app below.
             </p>
           </div>
 
@@ -410,10 +411,15 @@ export default function PublicStore() {
                   </div>
                   <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2">
                     <code className="flex-1 overflow-x-auto text-xs text-zinc-300 whitespace-nowrap">
-                      scoop install {selectedApp.windows.scoopManifestUrl}
+                      scoop bucket add {store?.bucketName || 'storefront'} {store?.baseUrl}/scoop.git; scoop install {store?.bucketName || 'storefront'}/{selectedApp.slug}
                     </code>
                     <button
-                      onClick={() => copyText('win-cmd', `scoop install ${selectedApp.windows!.scoopManifestUrl}`)}
+                      onClick={() =>
+                        copyText(
+                          'win-cmd',
+                          `scoop bucket add ${store?.bucketName || 'storefront'} ${store?.baseUrl}/scoop.git; scoop install ${store?.bucketName || 'storefront'}/${selectedApp.slug}`
+                        )
+                      }
                       className="shrink-0 rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-700 cursor-pointer"
                     >
                       {copied === 'win-cmd' ? 'Copied' : 'Copy'}

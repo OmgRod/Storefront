@@ -4,7 +4,7 @@ import { env } from '../config.js';
 import { rebuildAltstoreIndex } from './altstore.js';
 import { buildAptRelease } from './apt.js';
 import { enqueueFdroidUpdate, syncFdroidMetadata } from './fdroid.js';
-import { buildScoopBucketIndex } from './scoop.js';
+import { buildScoopBucketIndex, syncScoopBucket } from './scoop.js';
 
 export interface SchedulerState {
   intervalMinutes: number; // 0 = disabled
@@ -36,6 +36,7 @@ export async function refreshAllRepos(): Promise<{ ok: boolean; lastRunAt: strin
     await rebuildAltstoreIndex();
     await syncFdroidMetadata();
     enqueueFdroidUpdate();
+    await syncScoopBucket();
     await buildScoopBucketIndex();
     await buildAptRelease();
     state.lastRunAt = new Date().toISOString();

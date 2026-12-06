@@ -96,7 +96,7 @@ export default function DocsPage() {
               <div>
                 <strong className="text-sky-300">Windows (Scoop):</strong>
                 <pre className="mt-1 rounded-lg bg-zinc-950 border border-zinc-800 p-3 text-xs text-zinc-300 overflow-x-auto">
-                  {`scoop install ${origin}/scoop/<app-slug>.json`}
+                  {`scoop bucket add storefront ${origin}/scoop.git\nscoop install storefront/<app-slug>`}
                 </pre>
               </div>
               <div>

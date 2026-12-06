@@ -1397,6 +1397,18 @@ export default function AdminDashboard() {
                         >
                           <Pencil className="h-3 w-3" /> Edit
                         </button>
+                        <button
+                          onClick={async () => {
+                            for (const item of group.items) {
+                              await fetch(`/api/admin/releases/${item.id}`, { method: 'DELETE' });
+                            }
+                            notify(`Deleted ${group.app_slug} v${group.version}`);
+                            loadAll();
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md border border-red-900/60 bg-red-950/40 px-2.5 py-1 text-xs text-red-300 hover:bg-red-900/50 cursor-pointer"
+                        >
+                          <Trash2 className="h-3 w-3" /> Delete
+                        </button>
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
