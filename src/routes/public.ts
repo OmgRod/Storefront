@@ -87,7 +87,7 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // --- Windows Scoop Bucket ---
-  fastify.get<{ Params: { '*': string } }>('/scoop.git/*', async (request, reply) => {
+  const serveScoopGit = async (request: { params: { '*': string } }, reply: any) => {
     const relPath = request.params['*'] || '';
     const gitRoot = path.resolve(getScoopRepoDir(), '.git');
     const targetPath = path.resolve(gitRoot, relPath);
@@ -103,7 +103,9 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
     } catch {
       return reply.code(404).send({ error: 'Not found' });
     }
-  });
+  };
+  fastify.get<{ Params: { '*': string } }>('/scoop.git/*', serveScoopGit);
+  fastify.get<{ Params: { '*': string } }>('/scoop/bucket.git/*', serveScoopGit);
 
   fastify.get('/scoop/index.json', async () => {
     return buildScoopBucketIndex();
