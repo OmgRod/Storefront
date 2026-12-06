@@ -17,8 +17,11 @@ RUN npm --prefix web run build
 
 # ---- Runtime Stage ----
 FROM node:22-bookworm-slim AS runner
+ARG TARGETARCH=amd64
 
 ENV DEBIAN_FRONTEND=noninteractive
+
+COPY tools/butler-linux-${TARGETARCH}.zip /tmp/butler.zip
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     fdroidserver \
@@ -26,7 +29,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     git \
     && rm -rf /var/lib/apt/lists/* \
-    && sed -i 's/raise ResParserError("res1 must be zero!")/pass/' /usr/lib/python3/dist-packages/androguard/core/bytecodes/axml/__init__.py
+    && sed -i 's/raise ResParserError("res1 must be zero!")/pass/' /usr/lib/python3/dist-packages/androguard/core/bytecodes/axml/__init__.py \
+    && python3 -c "import zipfile; zipfile.ZipFile('/tmp/butler.zip').extractall('/usr/local/bin')" \
+    && chmod +x /usr/local/bin/butler \
+    && rm -f /tmp/butler.zip
 
 WORKDIR /app
 

@@ -14,9 +14,10 @@ import {
   Trash2,
   Pencil,
   Settings,
+  Newspaper,
 } from 'lucide-react';
 
-type Tab = 'overview' | 'apps' | 'publish' | 'releases' | 'keys' | 'settings';
+type Tab = 'overview' | 'apps' | 'publish' | 'releases' | 'news' | 'keys' | 'settings';
 
 interface AdminStatus {
   config: { appCount: number; lastLoadedAt: string | null };
@@ -91,6 +92,32 @@ export default function AdminDashboard() {
   const [apps, setApps] = useState<AppItem[]>([]);
   const [releases, setReleases] = useState<ReleaseItem[]>([]);
   const [keys, setKeys] = useState<ApiKeyItem[]>([]);
+  const [news, setNews] = useState<
+    Array<{
+      id: number;
+      identifier: string;
+      title: string;
+      caption: string;
+      date: string;
+      tint_color: string | null;
+      image_url: string | null;
+      url: string | null;
+      app_slug: string | null;
+      notify: boolean;
+    }>
+  >([]);
+  const [newsTitle, setNewsTitle] = useState('');
+  const [newsCaption, setNewsCaption] = useState('');
+  const [newsIdentifier, setNewsIdentifier] = useState('');
+  const [newsDate, setNewsDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [newsTint, setNewsTint] = useState('');
+  const [newsImage, setNewsImage] = useState('');
+  const [newsUrl, setNewsUrl] = useState('');
+  const [newsAppSlug, setNewsAppSlug] = useState('');
+  const [newsNotify, setNewsNotify] = useState(false);
+
+  const [butlerConfigured, setButlerConfigured] = useState(false);
+  const [butlerKeyInput, setButlerKeyInput] = useState('');
 
   // App form state
   const [appSlug, setAppSlug] = useState('');
@@ -172,16 +199,20 @@ export default function AdminDashboard() {
       return;
     }
 
-    const [st, ap, rel, ky, cfg] = await Promise.all([
+    const [st, ap, rel, ky, cfg, nw, bt] = await Promise.all([
       fetch('/api/admin/status').then((r) => r.json()),
       fetch('/api/admin/apps').then((r) => r.json()),
       fetch('/api/admin/releases').then((r) => r.json()),
       fetch('/api/admin/keys').then((r) => r.json()),
       fetch('/api/admin/config').then((r) => r.json()),
+      fetch('/api/admin/news').then((r) => r.json()),
+      fetch('/api/admin/butler/status').then((r) => r.json()),
     ]);
 
     setStatus(st);
     setApps(ap.apps || []);
+    setNews(nw.news || []);
+    setButlerConfigured(Boolean(bt.configured));
     if (ap.apps?.length && !relApp) setRelApp(ap.apps[0].slug);
     setReleases(rel.releases || []);
     setKeys(ky.keys || []);
@@ -424,6 +455,7 @@ export default function AdminDashboard() {
     { id: 'apps', label: 'Apps', icon: Package },
     { id: 'publish', label: 'Publish Release', icon: Rocket },
     { id: 'releases', label: 'Releases', icon: RefreshCw },
+    { id: 'news', label: 'News', icon: Newspaper },
     { id: 'keys', label: 'API Keys', icon: Key },
     { id: 'settings', label: 'Store Settings', icon: Settings },
   ];
@@ -1421,6 +1453,26 @@ export default function AdminDashboard() {
                           <span className="font-mono text-zinc-400">{item.file_name}</span>
                           <span className="text-zinc-500">({formatBytes(item.file_size)})</span>
                           <button
+                            onClick={async () => {
+                              const target = window.prompt(
+                                `Push ${item.app_slug} (${item.platform}) to itch.io?\nEnter target (user/game):`
+                              );
+                              if (!target) return;
+                              notify(`Pushing to itch.io (${target})...`);
+                              const res = await fetch('/api/admin/butler/push', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ releaseId: item.id, target }),
+                              });
+                              const data = await res.json().catch(() => ({}));
+                              notify(res.ok ? `Pushed to ${data.target}:${data.channel}!` : data.error || 'Push failed');
+                            }}
+                            title="Push to itch.io via Butler"
+                            className="rounded bg-rose-950/60 border border-rose-800/50 px-1.5 py-0.5 text-[10px] text-rose-300 hover:bg-rose-900/60 cursor-pointer"
+                          >
+                            itch.io
+                          </button>
+                          <button
                             onClick={() => deleteRelease(item.id)}
                             title="Delete this platform release"
                             className="text-zinc-500 hover:text-red-400 cursor-pointer"
@@ -1434,6 +1486,185 @@ export default function AdminDashboard() {
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {tab === 'news' && (
+          <div className="space-y-6">
+            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
+              <h2 className="mb-4 text-base font-semibold">Publish News (AltStore &amp; Web)</h2>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const res = await fetch('/api/admin/news', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      title: newsTitle,
+                      caption: newsCaption,
+                      identifier: newsIdentifier || undefined,
+                      date: newsDate || undefined,
+                      tintColor: newsTint || undefined,
+                      imageUrl: newsImage || undefined,
+                      url: newsUrl || undefined,
+                      appSlug: newsAppSlug || undefined,
+                      notify: newsNotify,
+                    }),
+                  });
+                  const data = await res.json().catch(() => ({}));
+                  if (!res.ok) {
+                    notify(data.error || 'Failed to publish news');
+                    return;
+                  }
+                  notify('News published!');
+                  setNewsTitle('');
+                  setNewsCaption('');
+                  setNewsIdentifier('');
+                  setNewsTint('');
+                  setNewsImage('');
+                  setNewsUrl('');
+                  setNewsAppSlug('');
+                  setNewsNotify(false);
+                  loadAll();
+                }}
+                className="grid gap-4 sm:grid-cols-2"
+              >
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Title *</label>
+                  <input
+                    required
+                    value={newsTitle}
+                    onChange={(e) => setNewsTitle(e.target.value)}
+                    placeholder="v2.0 Out Now"
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Date (ISO 8601)</label>
+                  <input
+                    value={newsDate}
+                    onChange={(e) => setNewsDate(e.target.value)}
+                    placeholder="2026-12-06"
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs text-zinc-400">Caption (1-sentence summary) *</label>
+                  <input
+                    required
+                    value={newsCaption}
+                    onChange={(e) => setNewsCaption(e.target.value)}
+                    placeholder="Added new bosses and desktop support."
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Identifier (unique, optional)</label>
+                  <input
+                    value={newsIdentifier}
+                    onChange={(e) => setNewsIdentifier(e.target.value)}
+                    placeholder="release-2-0"
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Linked App (optional)</label>
+                  <select
+                    value={newsAppSlug}
+                    onChange={(e) => setNewsAppSlug(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                  >
+                    <option value="">None</option>
+                    {apps.map((a) => (
+                      <option key={a.slug} value={a.slug}>
+                        {a.name} ({a.slug})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Image URL (3:2 banner, optional)</label>
+                  <input
+                    value={newsImage}
+                    onChange={(e) => setNewsImage(e.target.value)}
+                    placeholder="https://apps.omgrod.me/uploads/..."
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Link URL (optional)</label>
+                  <input
+                    value={newsUrl}
+                    onChange={(e) => setNewsUrl(e.target.value)}
+                    placeholder="https://apps.omgrod.me/apps/..."
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Tint Color (hex, optional)</label>
+                  <input
+                    value={newsTint}
+                    onChange={(e) => setNewsTint(e.target.value)}
+                    placeholder="#4F46E5"
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="flex items-center pt-5">
+                  <label className="inline-flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newsNotify}
+                      onChange={(e) => setNewsNotify(e.target.checked)}
+                    />
+                    Send push notification in AltStore (`notify: true`)
+                  </label>
+                </div>
+                <div className="sm:col-span-2">
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-500 cursor-pointer"
+                  >
+                    Publish News
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
+              <h2 className="mb-4 text-base font-semibold">Published News ({news.length})</h2>
+              {news.length === 0 ? (
+                <p className="text-sm text-zinc-500">No news items yet.</p>
+              ) : (
+                <div className="space-y-3">
+                  {news.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-4 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-sm text-zinc-100">{item.title}</span>
+                          <span className="text-xs text-zinc-500">{item.date}</span>
+                        </div>
+                        <p className="text-xs text-zinc-400 truncate">{item.caption}</p>
+                      </div>
+                      <button
+                        onClick={async () => {
+                          const r = await fetch(`/api/admin/news/${item.id}`, { method: 'DELETE' });
+                          if (r.ok) {
+                            notify('News deleted');
+                            loadAll();
+                          }
+                        }}
+                        className="rounded-md border border-red-900/60 bg-red-950/40 px-2.5 py-1 text-xs text-red-300 hover:bg-red-900/50 cursor-pointer shrink-0"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -1617,8 +1848,62 @@ export default function AdminDashboard() {
         )}
 
         {tab === 'settings' && (
-          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
-            <h2 className="mb-1 text-base font-semibold">Store Settings</h2>
+          <div className="space-y-6">
+            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
+              <div className="flex items-center justify-between mb-2">
+                <h2 className="text-base font-semibold">itch.io Butler Integration</h2>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                    butlerConfigured
+                      ? 'bg-emerald-500/15 text-emerald-300'
+                      : 'bg-zinc-800 text-zinc-400'
+                  }`}
+                >
+                  {butlerConfigured ? 'Configured' : 'Not Configured'}
+                </span>
+              </div>
+              <p className="text-xs text-zinc-400 mb-4">
+                Enter your itch.io Butler API key (from{' '}
+                <code className="text-zinc-300">https://itch.io/user/settings/api-keys</code>) to push
+                releases directly to itch.io from the Releases tab.
+              </p>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const res = await fetch('/api/admin/butler/config', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ apiKey: butlerKeyInput }),
+                  });
+                  if (res.ok) {
+                    notify('itch.io Butler API key saved!');
+                    setButlerKeyInput('');
+                    loadAll();
+                  } else {
+                    notify('Failed to save Butler API key');
+                  }
+                }}
+                className="flex flex-wrap gap-2"
+              >
+                <input
+                  type="password"
+                  required
+                  value={butlerKeyInput}
+                  onChange={(e) => setButlerKeyInput(e.target.value)}
+                  placeholder="Paste BUTLER_API_KEY..."
+                  className="flex-1 min-w-[240px] rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                />
+                <button
+                  type="submit"
+                  className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-medium text-white hover:bg-rose-500 cursor-pointer"
+                >
+                  Save Butler Key
+                </button>
+              </form>
+            </div>
+
+            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
+              <h2 className="mb-1 text-base font-semibold">Store Settings</h2>
             <p className="mb-5 text-xs text-zinc-400">
               Updates apps.config.yaml, AltStore source metadata, and F-Droid repo config.
             </p>
@@ -1765,6 +2050,7 @@ export default function AdminDashboard() {
                 </button>
               </div>
             </form>
+          </div>
           </div>
         )}
       </div>

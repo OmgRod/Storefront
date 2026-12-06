@@ -288,6 +288,13 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
       [app.slug]
     );
 
+    const { rows: newsRows } = await pool.query(
+      `SELECT id, identifier, title, caption, date, tint_color, image_url, url, app_slug, notify, created_at
+       FROM news
+       ORDER BY date DESC, created_at DESC
+       LIMIT 20`
+    );
+
     return {
       store: {
         baseUrl: config.baseUrl,
@@ -409,6 +416,13 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
         : null,
     }));
 
+    const { rows: newsRows } = await pool.query(
+      `SELECT id, identifier, title, caption, date, tint_color, image_url, url, app_slug, notify, created_at
+       FROM news
+       ORDER BY date DESC, created_at DESC
+       LIMIT 20`
+    );
+
     return {
       store: {
         baseUrl: config.baseUrl,
@@ -429,6 +443,7 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
         aptUrl: `${config.baseUrl}/apt`,
       },
       apps,
+      news: newsRows,
     };
   });
 }

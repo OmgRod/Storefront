@@ -75,6 +75,36 @@ export async function rebuildAltstoreIndex(): Promise<{ appCount: number; versio
     })
     .filter((app) => app.versions.length > 0);
 
+  const { rows: newsRows } = await pool.query<{
+    identifier: string;
+    title: string;
+    caption: string;
+    date: string;
+    tint_color: string | null;
+    image_url: string | null;
+    url: string | null;
+    ios_bundle_id: string | null;
+    notify: boolean;
+  }>(
+    `SELECT n.identifier, n.title, n.caption, n.date, n.tint_color, n.image_url, n.url,
+            a.ios_bundle_id, n.notify
+     FROM news n
+     LEFT JOIN apps a ON a.slug = n.app_slug
+     ORDER BY n.date DESC, n.created_at DESC`
+  );
+
+  const news = newsRows.map((n) => ({
+    title: n.title,
+    identifier: n.identifier,
+    caption: n.caption,
+    date: n.date,
+    ...(n.tint_color ? { tintColor: n.tint_color } : {}),
+    ...(n.image_url ? { imageURL: n.image_url } : {}),
+    ...(n.url ? { url: n.url } : {}),
+    ...(n.ios_bundle_id ? { appID: n.ios_bundle_id } : {}),
+    notify: Boolean(n.notify),
+  }));
+
   const sourceJson = {
     name: config.storeName,
     subtitle: config.storeSubtitle,
@@ -87,7 +117,7 @@ export async function rebuildAltstoreIndex(): Promise<{ appCount: number; versio
     website: config.baseUrl,
     tintColor: config.tintColor ?? '#4F46E5',
     apps,
-    news: [],
+    news,
   };
 
   const targetPath = path.join(env.altstoreDir, 'index.json');

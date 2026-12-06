@@ -14,6 +14,7 @@ import { rebuildAltstoreIndex } from '../services/altstore.js';
 import { enqueueFdroidUpdate, getFdroidStatus, syncFdroidConfig, syncFdroidMetadata } from '../services/fdroid.js';
 import { processReleaseUpload, ReleaseUploadError } from '../services/releases.js';
 import { getSchedulerState, refreshAllRepos, setSchedulerInterval } from '../services/scheduler.js';
+import { getButlerStatus, pushReleaseToItch, setButlerApiKey } from '../services/butler.js';
 import { Platform } from '../types.js';
 
 export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
@@ -545,5 +546,116 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
     }
     const scheduler = await setSchedulerInterval(intervalMinutes);
     return { ok: true, scheduler };
+  });
+
+  // --- News (AltStore & Web) ---
+  fastify.get('/api/admin/news', async () => {
+    const { rows } = await pool.query(
+      `SELECT id, identifier, title, caption, date, tint_color, image_url, url, app_slug, notify, created_at
+       FROM news
+       ORDER BY date DESC, created_at DESC`
+    );
+    return { news: rows };
+  });
+
+  fastify.post<{
+    Body: {
+      identifier?: string;
+      title?: string;
+      caption?: string;
+      date?: string;
+      tintColor?: string;
+      imageUrl?: string;
+      url?: string;
+      appSlug?: string;
+      notify?: boolean;
+    };
+  }>('/api/admin/news', async (request, reply) => {
+    const b = request.body || {};
+    const title = b.title?.trim();
+    const caption = b.caption?.trim();
+    const identifier = b.identifier?.trim() || `news-${Date.now()}`;
+    const date = b.date?.trim() || new Date().toISOString().slice(0, 10);
+
+    if (!title || !caption) {
+      return reply.code(400).send({ error: 'title and caption are required' });
+    }
+
+    const { rows } = await pool.query(
+      `INSERT INTO news (identifier, title, caption, date, tint_color, image_url, url, app_slug, notify)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (identifier) DO UPDATE SET
+         title = EXCLUDED.title,
+         caption = EXCLUDED.caption,
+         date = EXCLUDED.date,
+         tint_color = EXCLUDED.tint_color,
+         image_url = EXCLUDED.image_url,
+         url = EXCLUDED.url,
+         app_slug = EXCLUDED.app_slug,
+         notify = EXCLUDED.notify
+       RETURNING id, identifier, title, caption, date, tint_color, image_url, url, app_slug, notify, created_at`,
+      [
+        identifier,
+        title,
+        caption,
+        date,
+        b.tintColor?.trim() || null,
+        b.imageUrl?.trim() || null,
+        b.url?.trim() || null,
+        b.appSlug?.trim() || null,
+        Boolean(b.notify),
+      ]
+    );
+
+    await rebuildAltstoreIndex();
+    return reply.code(201).send({ ok: true, item: rows[0] });
+  });
+
+  fastify.delete<{ Params: { id: string } }>('/api/admin/news/:id', async (request, reply) => {
+    const id = Number(request.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ error: 'Invalid news ID' });
+    }
+    const result = await pool.query('DELETE FROM news WHERE id = $1 RETURNING id', [id]);
+    if (result.rowCount === 0) {
+      return reply.code(404).send({ error: 'News item not found' });
+    }
+    await rebuildAltstoreIndex();
+    return { ok: true };
+  });
+
+  // --- itch.io Butler ---
+  fastify.get('/api/admin/butler/status', async () => {
+    return getButlerStatus();
+  });
+
+  fastify.put<{ Body: { apiKey?: string } }>('/api/admin/butler/config', async (request, reply) => {
+    const apiKey = request.body?.apiKey?.trim();
+    if (!apiKey) {
+      return reply.code(400).send({ error: 'apiKey is required' });
+    }
+    await setButlerApiKey(apiKey);
+    return { ok: true, configured: true };
+  });
+
+  fastify.post<{
+    Body: { releaseId?: number; target?: string; channel?: string };
+  }>('/api/admin/butler/push', async (request, reply) => {
+    const releaseId = Number(request.body?.releaseId);
+    if (!Number.isInteger(releaseId) || releaseId <= 0) {
+      return reply.code(400).send({ error: 'releaseId is required' });
+    }
+    try {
+      const result = await pushReleaseToItch(
+        releaseId,
+        request.body?.target,
+        request.body?.channel
+      );
+      return { ok: true, ...result };
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   });
 }

@@ -1,0 +1,15 @@
+CREATE TABLE IF NOT EXISTS news (
+  id SERIAL PRIMARY KEY,
+  identifier TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  caption TEXT NOT NULL,
+  date TEXT NOT NULL,
+  tint_color TEXT,
+  image_url TEXT,
+  url TEXT,
+  app_slug TEXT REFERENCES apps(slug) ON DELETE SET NULL,
+  notify BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE apps ADD COLUMN IF NOT EXISTS itch_target TEXT;
