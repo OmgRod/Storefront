@@ -29,20 +29,6 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
     return { status: 'ok' };
   });
 
-  fastify.get('/fdroid/repo', async (_request, reply) => {
-    const config = getStoreConfig();
-    return reply.type('text/plain; charset=utf-8').send(
-      [
-        `${config.storeName} F-Droid Repository`,
-        '',
-        `Repo URL: ${config.baseUrl}/fdroid/repo`,
-        `Index v2: ${config.baseUrl}/fdroid/repo/index-v2.json`,
-        `Index v1: ${config.baseUrl}/fdroid/repo/index-v1.jar`,
-        '',
-      ].join('\n')
-    );
-  });
-
   fastify.get('/api/public/fdroid-qr.svg', async (_request, reply) => {
     const config = getStoreConfig();
     const fdroidUrl = `${config.baseUrl}/fdroid/repo`;
