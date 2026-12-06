@@ -73,7 +73,6 @@ runs:
         fi
 
         ARGS=(
-          -fsSL
           -X POST "${BASE_URL}/api/v1/releases"
           -H "Authorization: Bearer ${STOREFRONT_API_KEY}"
           -F "appSlug=${APP_SLUG}"
@@ -101,4 +100,11 @@ runs:
           ARGS+=(-F "minOsVersion=${MIN_OS_VERSION}")
         fi
 
-        curl "${ARGS[@]}"
+        HTTP_RESP=$(curl -sS -L -w "\n%{http_code}" "${ARGS[@]}")
+        HTTP_CODE=$(echo "${HTTP_RESP}" | tail -n1)
+        HTTP_BODY=$(echo "${HTTP_RESP}" | sed '$d')
+
+        echo "HTTP ${HTTP_CODE}: ${HTTP_BODY}"
+        if [ "${HTTP_CODE}" -lt 200 ] || [ "${HTTP_CODE}" -ge 300 ]; then
+          exit 1
+        fi
