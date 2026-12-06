@@ -102,7 +102,7 @@ export default function DocsPage() {
               <div>
                 <strong className="text-purple-300">macOS (Homebrew Cask):</strong>
                 <pre className="mt-1 rounded-lg bg-zinc-950 border border-zinc-800 p-3 text-xs text-zinc-300 overflow-x-auto">
-                  {`brew install --cask ${origin}/homebrew/Casks/<cask-token>.rb`}
+                  {`curl -fsSL ${origin}/homebrew/install/<cask-token>.sh | bash`}
                 </pre>
               </div>
               <div>

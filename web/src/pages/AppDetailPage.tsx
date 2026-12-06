@@ -300,10 +300,15 @@ export default function AppDetailPage({ slug }: { slug: string }) {
               <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2">
                 <span className="text-xs font-medium text-purple-300 shrink-0">macOS (Homebrew):</span>
                 <code className="flex-1 overflow-x-auto text-xs text-zinc-300 whitespace-nowrap">
-                  brew install --cask {app.macos.homebrewCaskUrl}
+                  curl -fsSL {store.baseUrl}/homebrew/install/{app.macos.caskToken}.sh | bash
                 </code>
                 <button
-                  onClick={() => copyText('brew', `brew install --cask ${app.macos!.homebrewCaskUrl}`)}
+                  onClick={() =>
+                    copyText(
+                      'brew',
+                      `curl -fsSL ${store.baseUrl}/homebrew/install/${app.macos!.caskToken}.sh | bash`
+                    )
+                  }
                   className="shrink-0 inline-flex items-center gap-1 rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-700 cursor-pointer"
                 >
                   {copied === 'brew' ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}

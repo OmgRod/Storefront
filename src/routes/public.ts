@@ -108,6 +108,45 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
   });
 
   // --- macOS Homebrew Cask ---
+  fastify.get('/homebrew', async (_request, reply) => {
+    const config = getStoreConfig();
+    const apps = await listAppsFromDb();
+    const macApps = apps.filter((a) => a.macos?.enabled);
+    const lines = [
+      `${config.storeName} Homebrew Casks`,
+      '',
+      ...macApps.map((a) => {
+        const token = a.macos?.caskToken || a.slug;
+        return `- ${a.name} (${token}): curl -fsSL ${config.baseUrl}/homebrew/install/${encodeURIComponent(token)}.sh | bash`;
+      }),
+      '',
+    ];
+    return reply.type('text/plain; charset=utf-8').send(lines.join('\n'));
+  });
+
+  fastify.get<{ Params: { token: string } }>(
+    '/homebrew/install/:token.sh',
+    async (request, reply) => {
+      const token = request.params.token;
+      const cask = await buildHomebrewCask(token);
+      if (!cask) {
+        return reply.code(404).send({ error: 'Homebrew cask not found' });
+      }
+      const config = getStoreConfig();
+      const safeToken = token.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const script = [
+        '#!/usr/bin/env bash',
+        'set -euo pipefail',
+        `TMP_RB="/tmp/${safeToken}.rb"`,
+        `curl -fsSL "${config.baseUrl}/homebrew/Casks/${encodeURIComponent(token)}.rb" -o "$TMP_RB"`,
+        'brew install --cask "$TMP_RB"',
+        'rm -f "$TMP_RB"',
+        '',
+      ].join('\n');
+      return reply.type('text/x-shellscript; charset=utf-8').send(script);
+    }
+  );
+
   fastify.get<{ Params: { token: string } }>('/homebrew/Casks/:token.rb', async (request, reply) => {
     const cask = await buildHomebrewCask(request.params.token);
     if (!cask) {

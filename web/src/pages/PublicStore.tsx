@@ -249,9 +249,31 @@ export default function PublicStore() {
           </div>
 
           <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5">
-            <h2 className="text-base font-semibold">macOS — Homebrew &amp; Linux — APT</h2>
+            <h2 className="text-base font-semibold">macOS — Homebrew</h2>
             <p className="mt-1 text-sm text-zinc-400">
-              Install macOS casks with Homebrew or Debian/Ubuntu packages via APT.
+              Install macOS casks in one line using Homebrew.
+            </p>
+            <div className="mt-4 flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2">
+              <code className="flex-1 truncate text-xs text-purple-300">
+                {store ? `${store.baseUrl}/homebrew` : 'Loading...'}
+              </code>
+              <button
+                onClick={() => store && copyText('homebrew', `${store.baseUrl}/homebrew`)}
+                className="inline-flex items-center gap-1 rounded-md bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700 cursor-pointer"
+              >
+                {copied === 'homebrew' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied === 'homebrew' ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+            <p className="mt-3 text-xs text-zinc-400">
+              Run <code className="text-zinc-200">curl -fsSL {store?.baseUrl}/homebrew/install/&lt;token&gt;.sh | bash</code> or click <span className="text-zinc-200 font-medium">Install / Download</span> on any app below.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5">
+            <h2 className="text-base font-semibold">Linux — APT</h2>
+            <p className="mt-1 text-sm text-zinc-400">
+              Add this APT repository to install Debian/Ubuntu packages.
             </p>
             <div className="mt-4 flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2">
               <code className="flex-1 truncate text-xs text-amber-300">
@@ -269,7 +291,7 @@ export default function PublicStore() {
               </button>
             </div>
             <p className="mt-3 text-xs text-zinc-400">
-              Click <span className="text-zinc-200 font-medium">Install / Download</span> on any app below for exact Homebrew &amp; APT commands.
+              Then run <code className="text-zinc-200">sudo apt install &lt;package&gt;</code> for any Linux-enabled app below.
             </p>
           </div>
         </section>
@@ -413,10 +435,15 @@ export default function PublicStore() {
                   </div>
                   <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2">
                     <code className="flex-1 overflow-x-auto text-xs text-zinc-300 whitespace-nowrap">
-                      brew install --cask {selectedApp.macos.homebrewCaskUrl}
+                      curl -fsSL {store?.baseUrl}/homebrew/install/{selectedApp.macos.caskToken}.sh | bash
                     </code>
                     <button
-                      onClick={() => copyText('mac-cmd', `brew install --cask ${selectedApp.macos!.homebrewCaskUrl}`)}
+                      onClick={() =>
+                        copyText(
+                          'mac-cmd',
+                          `curl -fsSL ${store?.baseUrl}/homebrew/install/${selectedApp.macos!.caskToken}.sh | bash`
+                        )
+                      }
                       className="shrink-0 rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-700 cursor-pointer"
                     >
                       {copied === 'mac-cmd' ? 'Copied' : 'Copy'}
