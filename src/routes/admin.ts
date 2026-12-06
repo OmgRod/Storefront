@@ -1,0 +1,311 @@
+import { FastifyInstance } from 'fastify';
+import crypto from 'node:crypto';
+import fsSync from 'node:fs';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import yaml from 'js-yaml';
+import { generateApiKey } from '../auth/apiKey.js';
+import { requireAdminSession } from '../auth/session.js';
+import { env, getConfigStatus, getStoreConfig, loadStoreConfig } from '../config.js';
+import { listAppsFromDb } from '../db/apps.js';
+import { pool } from '../db/index.js';
+import { rebuildAltstoreIndex } from '../services/altstore.js';
+import { enqueueFdroidUpdate, getFdroidStatus, syncFdroidConfig, syncFdroidMetadata } from '../services/fdroid.js';
+import { processReleaseUpload, ReleaseUploadError } from '../services/releases.js';
+import { Platform } from '../types.js';
+
+export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
+  fastify.addHook('preHandler', requireAdminSession);
+
+  fastify.get('/api/admin/keys', async () => {
+    const { rows } = await pool.query(
+      `SELECT id, name, key_prefix, allowed_app_slugs, allowed_platforms,
+              last_used_at, revoked_at, created_at
+       FROM api_keys
+       ORDER BY created_at DESC`
+    );
+    return { keys: rows };
+  });
+
+  fastify.post<{
+    Body: {
+      name?: string;
+      allowedAppSlugs?: string[];
+      allowedPlatforms?: Platform[];
+    };
+  }>('/api/admin/keys', async (request, reply) => {
+    const name = request.body?.name?.trim();
+    if (!name) {
+      return reply.code(400).send({ error: 'Key name is required' });
+    }
+
+    const allowedAppSlugs =
+      Array.isArray(request.body?.allowedAppSlugs) && request.body.allowedAppSlugs.length > 0
+        ? request.body.allowedAppSlugs
+        : ['*'];
+
+    const allowedPlatforms =
+      Array.isArray(request.body?.allowedPlatforms) && request.body.allowedPlatforms.length > 0
+        ? request.body.allowedPlatforms.filter((p): p is Platform => p === 'ios' || p === 'android')
+        : (['ios', 'android'] as Platform[]);
+
+    if (allowedPlatforms.length === 0) {
+      return reply.code(400).send({ error: 'At least one valid platform (ios, android) is required' });
+    }
+
+    const { rawKey, keyPrefix, keyHash } = generateApiKey();
+
+    const { rows } = await pool.query(
+      `INSERT INTO api_keys (name, key_prefix, key_hash, allowed_app_slugs, allowed_platforms)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, name, key_prefix, allowed_app_slugs, allowed_platforms, created_at`,
+      [name, keyPrefix, keyHash, allowedAppSlugs, allowedPlatforms]
+    );
+
+    return reply.code(201).send({
+      key: rows[0],
+      rawKey,
+    });
+  });
+
+  fastify.delete<{ Params: { id: string } }>('/api/admin/keys/:id', async (request, reply) => {
+    const id = Number(request.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ error: 'Invalid key ID' });
+    }
+
+    const result = await pool.query(
+      `UPDATE api_keys SET revoked_at = NOW()
+       WHERE id = $1 AND revoked_at IS NULL
+       RETURNING id`,
+      [id]
+    );
+
+    if (result.rowCount === 0) {
+      return reply.code(404).send({ error: 'API key not found or already revoked' });
+    }
+
+    return { ok: true };
+  });
+
+  fastify.get('/api/admin/releases', async () => {
+    const { rows } = await pool.query(
+      `SELECT id, app_slug, platform, version, version_code, title, description,
+              min_os_version, file_name, file_size, sha256, created_at
+       FROM releases
+       ORDER BY created_at DESC
+       LIMIT 100`
+    );
+    return { releases: rows };
+  });
+
+  fastify.post('/api/admin/uploads', async (request, reply) => {
+    const file = await request.file();
+    if (!file) {
+      return reply.code(400).send({ error: 'No file uploaded' });
+    }
+
+    const ext = path.extname(file.filename || '').toLowerCase() || '.png';
+    const allowed = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg']);
+    if (!allowed.has(ext)) {
+      file.file.resume();
+      return reply.code(400).send({ error: 'Unsupported image format' });
+    }
+
+    const uploadsDir = path.join(env.dataDir, 'public', 'uploads');
+    await fs.mkdir(uploadsDir, { recursive: true });
+
+    const filename = `${crypto.randomUUID()}${ext}`;
+    const targetPath = path.join(uploadsDir, filename);
+    await pipeline(file.file, fsSync.createWriteStream(targetPath));
+
+    const config = getStoreConfig();
+    return reply.code(201).send({
+      url: `${config.baseUrl}/uploads/${filename}`,
+      filename,
+    });
+  });
+
+  fastify.post('/api/admin/releases', async (request, reply) => {
+    try {
+      const result = await processReleaseUpload(request);
+      return reply.code(201).send(result);
+    } catch (err) {
+      if (err instanceof ReleaseUploadError) {
+        return reply.code(err.statusCode).send({ error: err.message });
+      }
+      throw err;
+    }
+  });
+
+  fastify.get('/api/admin/status', async () => {
+    const dbApps = await listAppsFromDb();
+    let altstoreUpdatedAt: string | null = null;
+    try {
+      const stat = await fs.stat(path.join(env.altstoreDir, 'index.json'));
+      altstoreUpdatedAt = stat.mtime.toISOString();
+    } catch {
+      altstoreUpdatedAt = null;
+    }
+    return {
+      config: { ...getConfigStatus(), appCount: dbApps.length },
+      altstore: { ready: Boolean(altstoreUpdatedAt), lastUpdatedAt: altstoreUpdatedAt },
+      fdroid: getFdroidStatus(),
+    };
+  });
+
+  fastify.get('/api/admin/apps', async () => {
+    const apps = await listAppsFromDb();
+    return { apps };
+  });
+
+  fastify.post<{
+    Body: {
+      slug?: string;
+      name?: string;
+      developerName?: string;
+      subtitle?: string;
+      description?: string;
+      iconUrl?: string;
+      tintColor?: string;
+      screenshotUrls?: string[];
+      iosEnabled?: boolean;
+      iosBundleId?: string;
+      androidEnabled?: boolean;
+      androidPackageName?: string;
+      androidCategories?: string[];
+      androidLicense?: string;
+      androidSourceCodeUrl?: string;
+    };
+  }>('/api/admin/apps', async (request, reply) => {
+    const b = request.body ?? {};
+    const slug = b.slug?.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '-');
+    const name = b.name?.trim();
+    const developerName = b.developerName?.trim();
+
+    if (!slug || !name || !developerName) {
+      return reply.code(400).send({ error: 'slug, name, and developerName are required' });
+    }
+
+    const screenshotUrls = Array.isArray(b.screenshotUrls)
+      ? b.screenshotUrls.map((s) => s.trim()).filter(Boolean)
+      : [];
+    const androidCategories =
+      Array.isArray(b.androidCategories) && b.androidCategories.length > 0
+        ? b.androidCategories.map((c) => c.trim()).filter(Boolean)
+        : ['System'];
+
+    await pool.query(
+      `INSERT INTO apps (
+         slug, name, developer_name, subtitle, description, icon_url, tint_color, screenshot_urls,
+         ios_enabled, ios_bundle_id, android_enabled, android_package_name,
+         android_categories, android_license, android_source_code_url
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+       ON CONFLICT (slug) DO UPDATE SET
+         name = EXCLUDED.name,
+         developer_name = EXCLUDED.developer_name,
+         subtitle = EXCLUDED.subtitle,
+         description = EXCLUDED.description,
+         icon_url = EXCLUDED.icon_url,
+         tint_color = EXCLUDED.tint_color,
+         screenshot_urls = EXCLUDED.screenshot_urls,
+         ios_enabled = EXCLUDED.ios_enabled,
+         ios_bundle_id = EXCLUDED.ios_bundle_id,
+         android_enabled = EXCLUDED.android_enabled,
+         android_package_name = EXCLUDED.android_package_name,
+         android_categories = EXCLUDED.android_categories,
+         android_license = EXCLUDED.android_license,
+         android_source_code_url = EXCLUDED.android_source_code_url`,
+      [
+        slug,
+        name,
+        developerName,
+        b.subtitle?.trim() || '',
+        b.description?.trim() || '',
+        b.iconUrl?.trim() || '',
+        b.tintColor?.trim() || null,
+        screenshotUrls,
+        Boolean(b.iosEnabled),
+        b.iosBundleId?.trim() || null,
+        Boolean(b.androidEnabled),
+        b.androidPackageName?.trim() || null,
+        androidCategories,
+        b.androidLicense?.trim() || null,
+        b.androidSourceCodeUrl?.trim() || null,
+      ]
+    );
+
+    await rebuildAltstoreIndex();
+    await syncFdroidMetadata();
+    return reply.code(201).send({ ok: true, slug });
+  });
+
+  fastify.delete<{ Params: { slug: string } }>('/api/admin/apps/:slug', async (request, reply) => {
+    const result = await pool.query('DELETE FROM apps WHERE slug = $1 RETURNING slug', [
+      request.params.slug,
+    ]);
+    if (result.rowCount === 0) {
+      return reply.code(404).send({ error: 'App not found' });
+    }
+    await rebuildAltstoreIndex();
+    return { ok: true };
+  });
+
+  fastify.get('/api/admin/config', async () => {
+    return { config: getStoreConfig() };
+  });
+
+  fastify.put<{
+    Body: {
+      baseUrl?: string;
+      storeName?: string;
+      storeSubtitle?: string;
+      storeDescription?: string;
+      storeIconUrl?: string;
+      storeHeaderUrl?: string;
+      tintColor?: string;
+      altstoreIdentifier?: string;
+    };
+  }>('/api/admin/config', async (request) => {
+    const current = getStoreConfig();
+    const b = request.body ?? {};
+    const updated = {
+      baseUrl: b.baseUrl?.trim() || current.baseUrl,
+      storeName: b.storeName?.trim() || current.storeName,
+      storeSubtitle: b.storeSubtitle?.trim() ?? current.storeSubtitle,
+      storeDescription: b.storeDescription?.trim() ?? current.storeDescription,
+      storeIconUrl: b.storeIconUrl?.trim() ?? current.storeIconUrl,
+      storeHeaderUrl: b.storeHeaderUrl?.trim() ?? current.storeHeaderUrl ?? '',
+      tintColor: b.tintColor?.trim() || current.tintColor || '#4F46E5',
+      altstoreIdentifier: b.altstoreIdentifier?.trim() || current.altstoreIdentifier,
+    };
+
+    const tmpPath = `${env.configPath}.tmp`;
+    await fs.writeFile(tmpPath, yaml.dump(updated, { lineWidth: 120 }), 'utf8');
+    await fs.rename(tmpPath, env.configPath);
+
+    const reloaded = loadStoreConfig();
+    await rebuildAltstoreIndex();
+    await syncFdroidConfig(reloaded);
+    return { ok: true, config: reloaded };
+  });
+
+  fastify.post('/api/admin/config/reload', async () => {
+    const config = loadStoreConfig();
+    const altstore = await rebuildAltstoreIndex();
+    await syncFdroidMetadata(config);
+    return { ok: true, config: getConfigStatus(), altstore };
+  });
+
+  fastify.post('/api/admin/rebuild/altstore', async () => {
+    const result = await rebuildAltstoreIndex();
+    return { ok: true, ...result };
+  });
+
+  fastify.post('/api/admin/rebuild/fdroid', async () => {
+    await enqueueFdroidUpdate();
+    return { ok: true, fdroid: getFdroidStatus() };
+  });
+}

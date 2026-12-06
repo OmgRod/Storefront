@@ -1,0 +1,9 @@
+node_modules/
+web/node_modules/
+dist/
+public/
+.env
+storefront-credentials.txt
+data/
+*.log
+.DS_Store

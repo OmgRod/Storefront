@@ -1,0 +1,8 @@
+baseUrl: "https://apps.omgrod.me"
+storeName: "OmgRod Apps"
+storeSubtitle: "Self-hosted iOS & Android releases"
+storeDescription: "Official app distribution source for AltStore, SideStore, and F-Droid."
+storeIconUrl: "https://apps.omgrod.me/assets/store-icon.png"
+storeHeaderUrl: "https://apps.omgrod.me/assets/store-header.png"
+tintColor: "#4F46E5"
+altstoreIdentifier: "me.omgrod.apps"

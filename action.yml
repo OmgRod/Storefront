@@ -1,0 +1,84 @@
+name: "Publish to Storefront"
+description: "Upload an iOS (.ipa) or Android (.apk) release to a self-hosted Storefront server"
+author: "OmgRod"
+
+inputs:
+  storefront-url:
+    description: "Base URL of your Storefront instance (e.g. https://apps.omgrod.me)"
+    required: true
+  api-key:
+    description: "Scoped Storefront API key"
+    required: true
+  app-slug:
+    description: "Canonical app slug from apps.config.yaml"
+    required: true
+  platform:
+    description: "Target platform: ios or android"
+    required: true
+  file:
+    description: "Path to the .ipa or .apk file"
+    required: true
+  version:
+    description: "Release version (e.g. 1.4.2)"
+    required: true
+  version-code:
+    description: "Android versionCode integer (optional)"
+    required: false
+    default: ""
+  title:
+    description: "Release title (optional)"
+    required: false
+    default: ""
+  description:
+    description: "Release changelog / notes (optional)"
+    required: false
+    default: ""
+  min-os-version:
+    description: "Minimum iOS version (optional, e.g. 16.0)"
+    required: false
+    default: ""
+
+runs:
+  using: "composite"
+  steps:
+    - name: Upload release to Storefront
+      shell: bash
+      env:
+        STOREFRONT_URL: ${{ inputs.storefront-url }}
+        STOREFRONT_API_KEY: ${{ inputs.api-key }}
+        APP_SLUG: ${{ inputs.app-slug }}
+        PLATFORM: ${{ inputs.platform }}
+        FILE_PATH: ${{ inputs.file }}
+        VERSION: ${{ inputs.version }}
+        VERSION_CODE: ${{ inputs.version-code }}
+        TITLE: ${{ inputs.title }}
+        DESCRIPTION: ${{ inputs.description }}
+        MIN_OS_VERSION: ${{ inputs.min-os-version }}
+      run: |
+        set -euo pipefail
+        BASE_URL="${STOREFRONT_URL%/}"
+
+        ARGS=(
+          -fsSL
+          -X POST "${BASE_URL}/api/v1/releases"
+          -H "Authorization: Bearer ${STOREFRONT_API_KEY}"
+          -F "file=@${FILE_PATH}"
+          -F "appSlug=${APP_SLUG}"
+          -F "platform=${PLATFORM}"
+          -F "version=${VERSION}"
+        )
+
+        if [ -n "${VERSION_CODE}" ]; then
+          ARGS+=(-F "versionCode=${VERSION_CODE}")
+        fi
+        if [ -n "${TITLE}" ]; then
+          ARGS+=(-F "title=${TITLE}")
+        fi
+        if [ -n "${DESCRIPTION}" ]; then
+          ARGS+=(-F "description=${DESCRIPTION}")
+        fi
+        if [ -n "${MIN_OS_VERSION}" ]; then
+          ARGS+=(-F "minOsVersion=${MIN_OS_VERSION}")
+        fi
+
+        curl "${ARGS[@]}"

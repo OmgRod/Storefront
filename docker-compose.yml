@@ -1,0 +1,57 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: storefront-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-storefront}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_password}
+      POSTGRES_DB: ${POSTGRES_DB:-storefront}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-storefront} -d ${POSTGRES_DB:-storefront}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - storefront_net
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: storefront-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOST: 0.0.0.0
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://apps.omgrod.me}
+      DATABASE_URL: postgres://${POSTGRES_USER:-storefront}:${POSTGRES_PASSWORD:-change_this_password}@db:5432/${POSTGRES_DB:-storefront}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change_this_admin_password}
+      COOKIE_SECRET: ${COOKIE_SECRET:-change_this_to_a_long_random_hex_string}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      DATA_DIR: /data
+      CONFIG_PATH: /data/config/apps.config.yaml
+      ALTSTORE_DIR: /data/public/altstore
+      FDROID_DIR: /data/fdroid
+    volumes:
+      - ./data/public:/data/public
+      - ./data/fdroid:/data/fdroid
+      - ./data/config:/data/config
+    networks:
+      - storefront_net
+
+volumes:
+  postgres_data:
+
+networks:
+  storefront_net:
+    driver: bridge
