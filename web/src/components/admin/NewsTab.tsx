@@ -1,4 +1,5 @@
-import { Upload } from 'lucide-react';
+import { useState } from 'react';
+import { Pencil, Trash2 } from 'lucide-react';
 
 interface NewsItem {
   id: number;
@@ -67,10 +68,51 @@ export function NewsTab({
   notify: (msg: string) => void;
   loadAll: () => void;
 }) {
+  const [editingId, setEditingId] = useState<number | null>(null);
+
+  const resetForm = () => {
+    setNewsTitle('');
+    setNewsCaption('');
+    setNewsIdentifier('');
+    setNewsTint('');
+    setNewsImage('');
+    setNewsUrl('');
+    setNewsAppSlug('');
+    setNewsNotify(false);
+    setEditingId(null);
+  };
+
+  const startEdit = (item: NewsItem) => {
+    setEditingId(item.id);
+    setNewsTitle(item.title);
+    setNewsCaption(item.caption);
+    setNewsIdentifier(item.identifier);
+    setNewsDate(item.date);
+    setNewsTint(item.tint_color || '');
+    setNewsImage(item.image_url || '');
+    setNewsUrl(item.url || '');
+    setNewsAppSlug(item.app_slug || '');
+    setNewsNotify(Boolean(item.notify));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
     <div className="space-y-6">
       <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
-        <h2 className="mb-4 text-base font-semibold">Publish News (AltStore &amp; Web)</h2>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-base font-semibold">
+            {editingId ? 'Edit News Item' : 'Publish News (AltStore & Web)'}
+          </h2>
+          {editingId && (
+            <button
+              type="button"
+              onClick={resetForm}
+              className="rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1 text-xs text-zinc-300 hover:bg-zinc-700 cursor-pointer"
+            >
+              Cancel Edit
+            </button>
+          )}
+        </div>
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -91,18 +133,11 @@ export function NewsTab({
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
-              notify(data.error || 'Failed to publish news');
+              notify(data.error || 'Failed to save news');
               return;
             }
-            notify('News published!');
-            setNewsTitle('');
-            setNewsCaption('');
-            setNewsIdentifier('');
-            setNewsTint('');
-            setNewsImage('');
-            setNewsUrl('');
-            setNewsAppSlug('');
-            setNewsNotify(false);
+            notify(editingId ? 'News updated!' : 'News published!');
+            resetForm();
             loadAll();
           }}
           className="grid gap-4 sm:grid-cols-2"
@@ -137,11 +172,11 @@ export function NewsTab({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Identifier (unique, optional)</label>
+            <label className="mb-1 block text-xs text-zinc-400">Identifier (unique slug)</label>
             <input
               value={newsIdentifier}
               onChange={(e) => setNewsIdentifier(e.target.value)}
-              placeholder="release-2-0"
+              placeholder="release-2-0 (auto-generated if empty)"
               className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
             />
           </div>
@@ -218,13 +253,22 @@ export function NewsTab({
               Send push notification in AltStore (`notify: true`)
             </label>
           </div>
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-2 flex gap-3">
             <button
               type="submit"
               className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-500 cursor-pointer"
             >
-              Publish News
+              {editingId ? 'Save Changes' : 'Publish News'}
             </button>
+            {editingId && (
+              <button
+                type="button"
+                onClick={resetForm}
+                className="rounded-lg border border-zinc-700 bg-zinc-800 px-5 py-2 text-sm font-medium text-zinc-300 hover:bg-zinc-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+            )}
           </div>
         </form>
       </div>
@@ -238,27 +282,43 @@ export function NewsTab({
             {news.map((item) => (
               <div
                 key={item.id}
-                className="flex items-center justify-between gap-4 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4"
+                className={`flex items-center justify-between gap-4 rounded-xl border p-4 transition-colors ${
+                  editingId === item.id
+                    ? 'border-indigo-500/80 bg-indigo-950/20'
+                    : 'border-zinc-800 bg-zinc-950/60'
+                }`}
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="font-semibold text-sm text-zinc-100">{item.title}</span>
                     <span className="text-xs text-zinc-500">{item.date}</span>
+                    <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-mono text-zinc-400">
+                      {item.identifier}
+                    </span>
                   </div>
                   <p className="text-xs text-zinc-400 truncate">{item.caption}</p>
                 </div>
-                <button
-                  onClick={async () => {
-                    const r = await fetch(`/api/admin/news/${item.id}`, { method: 'DELETE' });
-                    if (r.ok) {
-                      notify('News deleted');
-                      loadAll();
-                    }
-                  }}
-                  className="rounded-md border border-red-900/60 bg-red-950/40 px-2.5 py-1 text-xs text-red-300 hover:bg-red-900/50 cursor-pointer shrink-0"
-                >
-                  Delete
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={() => startEdit(item)}
+                    className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-700 cursor-pointer"
+                  >
+                    <Pencil className="h-3 w-3" /> Edit
+                  </button>
+                  <button
+                    onClick={async () => {
+                      const r = await fetch(`/api/admin/news/${item.id}`, { method: 'DELETE' });
+                      if (r.ok) {
+                        notify('News deleted');
+                        if (editingId === item.id) resetForm();
+                        loadAll();
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-red-900/60 bg-red-950/40 px-2.5 py-1 text-xs text-red-300 hover:bg-red-900/50 cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" /> Delete
+                  </button>
+                </div>
               </div>
             ))}
           </div>
