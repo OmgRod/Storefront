@@ -6,6 +6,7 @@ interface NewsItem {
   identifier: string;
   title: string;
   caption: string;
+  content: string | null;
   date: string;
   tint_color: string | null;
   image_url: string | null;
@@ -26,6 +27,8 @@ export function NewsTab({
   setNewsTitle,
   newsCaption,
   setNewsCaption,
+  newsContent,
+  setNewsContent,
   newsIdentifier,
   setNewsIdentifier,
   newsDate,
@@ -50,6 +53,8 @@ export function NewsTab({
   setNewsTitle: (s: string) => void;
   newsCaption: string;
   setNewsCaption: (s: string) => void;
+  newsContent: string;
+  setNewsContent: (s: string) => void;
   newsIdentifier: string;
   setNewsIdentifier: (s: string) => void;
   newsDate: string;
@@ -73,6 +78,7 @@ export function NewsTab({
   const resetForm = () => {
     setNewsTitle('');
     setNewsCaption('');
+    setNewsContent('');
     setNewsIdentifier('');
     setNewsTint('');
     setNewsImage('');
@@ -86,6 +92,7 @@ export function NewsTab({
     setEditingId(item.id);
     setNewsTitle(item.title);
     setNewsCaption(item.caption);
+    setNewsContent(item.content || '');
     setNewsIdentifier(item.identifier);
     setNewsDate(item.date);
     setNewsTint(item.tint_color || '');
@@ -122,6 +129,7 @@ export function NewsTab({
               body: JSON.stringify({
                 title: newsTitle,
                 caption: newsCaption,
+                content: newsContent || undefined,
                 identifier: newsIdentifier || undefined,
                 date: newsDate || undefined,
                 tintColor: newsTint || undefined,
@@ -162,13 +170,23 @@ export function NewsTab({
             />
           </div>
           <div className="sm:col-span-2">
-            <label className="mb-1 block text-xs text-zinc-400">Caption (1-sentence summary) *</label>
+            <label className="mb-1 block text-xs text-zinc-400">Caption (1-sentence summary for cards & AltStore) *</label>
             <input
               required
               value={newsCaption}
               onChange={(e) => setNewsCaption(e.target.value)}
               placeholder="Added new bosses and desktop support."
               className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="mb-1 block text-xs text-zinc-400">Full Article Markdown Content (Optional, rendered only on web news page)</label>
+            <textarea
+              rows={5}
+              value={newsContent}
+              onChange={(e) => setNewsContent(e.target.value)}
+              placeholder="Write full article in Markdown (headings, lists, bold text, links)..."
+              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm font-mono text-zinc-200"
             />
           </div>
           <div>

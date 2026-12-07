@@ -114,6 +114,7 @@ export default function AdminDashboard() {
       identifier: string;
       title: string;
       caption: string;
+      content: string | null;
       date: string;
       tint_color: string | null;
       image_url: string | null;
@@ -124,6 +125,7 @@ export default function AdminDashboard() {
   >([]);
   const [newsTitle, setNewsTitle] = useState('');
   const [newsCaption, setNewsCaption] = useState('');
+  const [newsContent, setNewsContent] = useState('');
   const [newsIdentifier, setNewsIdentifier] = useState('');
   const [newsDate, setNewsDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [newsTint, setNewsTint] = useState('');
@@ -1465,6 +1467,8 @@ export default function AdminDashboard() {
             setNewsTitle={setNewsTitle}
             newsCaption={newsCaption}
             setNewsCaption={setNewsCaption}
+            newsContent={newsContent}
+            setNewsContent={setNewsContent}
             newsIdentifier={newsIdentifier}
             setNewsIdentifier={setNewsIdentifier}
             newsDate={newsDate}
