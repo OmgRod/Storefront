@@ -6,21 +6,27 @@ POSTGRES_USER="${POSTGRES_USER:-storefront}"
 POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-change_this_password}"
 POSTGRES_DB="${POSTGRES_DB:-storefront}"
 
+POSTGRES_BIN=$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | head -n 1)
+if [ -z "$POSTGRES_BIN" ]; then
+    echo "[Entrypoint] Error: PostgreSQL bin directory not found!" >&2
+    exit 1
+fi
+
 echo "[Entrypoint] Initializing PostgreSQL..."
 mkdir -p "$PGDATA"
 chown -R postgres:postgres /var/lib/postgresql
 chmod 700 "$PGDATA"
 
 if [ ! -s "$PGDATA/PG_VERSION" ]; then
-    su -s /bin/bash postgres -c "initdb -D $PGDATA"
+    su -s /bin/bash postgres -c "export PATH=\"$POSTGRES_BIN:\$PATH\"; initdb -D $PGDATA"
 fi
 
 echo "[Entrypoint] Starting PostgreSQL..."
-su -s /bin/bash postgres -c "pg_ctl -D $PGDATA -w start"
+su -s /bin/bash postgres -c "export PATH=\"$POSTGRES_BIN:\$PATH\"; pg_ctl -D $PGDATA -w start"
 
 echo "[Entrypoint] Ensuring database and user exist..."
-su -s /bin/bash postgres -c "psql -tc \"SELECT 1 FROM pg_roles WHERE rolname='$POSTGRES_USER'\" | grep -q 1 || psql -c \"CREATE USER $POSTGRES_USER WITH SUPERUSER PASSWORD '$POSTGRES_PASSWORD';\""
-su -s /bin/bash postgres -c "psql -tc \"SELECT 1 FROM pg_database WHERE datname='$POSTGRES_DB'\" | grep -q 1 || psql -c \"CREATE DATABASE $POSTGRES_DB OWNER $POSTGRES_USER;\""
+su -s /bin/bash postgres -c "export PATH=\"$POSTGRES_BIN:\$PATH\"; psql -tc \"SELECT 1 FROM pg_roles WHERE rolname='$POSTGRES_USER'\" | grep -q 1 || psql -c \"CREATE USER $POSTGRES_USER WITH SUPERUSER PASSWORD '$POSTGRES_PASSWORD';\""
+su -s /bin/bash postgres -c "export PATH=\"$POSTGRES_BIN:\$PATH\"; psql -tc \"SELECT 1 FROM pg_database WHERE datname='$POSTGRES_DB'\" | grep -q 1 || psql -c \"CREATE DATABASE $POSTGRES_DB OWNER $POSTGRES_USER;\""
 
 echo "[Entrypoint] Configuring and starting Nginx..."
 # Ensure nginx config points to app on localhost:3000
