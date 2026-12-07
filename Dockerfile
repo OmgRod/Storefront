@@ -15,8 +15,8 @@ RUN npm --prefix web ci --no-audit --no-fund || npm --prefix web install --no-au
 COPY web ./web
 RUN npm --prefix web run build
 
-# ---- Runtime Stage ----
-FROM node:22-bookworm-slim AS runner
+# ---- Runtime Stage (All-in-One: Postgres + Nginx + Node App) ----
+FROM node:22-bookworm AS runner
 ARG TARGETARCH=amd64
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -24,6 +24,9 @@ ENV DEBIAN_FRONTEND=noninteractive
 COPY tools/butler-linux-${TARGETARCH}.zip /tmp/butler.zip
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    postgresql \
+    postgresql-contrib \
+    nginx \
     fdroidserver \
     ca-certificates \
     curl \
@@ -43,8 +46,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && chmod +x /usr/local/bin/butler \
     && rm -f /tmp/butler.zip
 
-# appimagetool is not packaged in Debian; vendor it so AppImage builds work
-# without FUSE (the extracted AppRun is executed directly).
+# appimagetool vendor
 RUN set -eux; \
     case "${TARGETARCH}" in \
       amd64) APPIMAGE_ARCH=x86_64 ;; \
@@ -67,17 +69,20 @@ COPY --from=builder /app/dist ./dist
 COPY src/db/migrations ./dist/db/migrations
 COPY --from=builder /app/public ./public
 COPY config ./config
+COPY scripts/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
 
 RUN mkdir -p /data/public/altstore /data/public/flatpak /data/fdroid/repo /data/fdroid/metadata /data/config /data/linux /data/packages /data/releases
 
 ENV NODE_ENV=production
 ENV PORT=3000
-ENV HOST=0.0.0.0
+ENV HOST=127.0.0.1
+ENV DATABASE_URL=postgres://storefront:change_this_password@localhost:5432/storefront
 ENV APPIMAGETOOL_PATH=/opt/appimagetool/squashfs-root/AppRun
 
-EXPOSE 3000
+EXPOSE 80 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD curl -fsS http://localhost:3000/health || exit 1
+  CMD curl -fsS http://localhost/health || exit 1
 
-CMD ["node", "dist/server.js"]
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

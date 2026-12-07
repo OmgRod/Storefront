@@ -2,26 +2,20 @@
 
 Self-hosted app distribution server for **iOS** (AltStore / SideStore / Feather / TrollApps) and **Android** (F-Droid), built with TypeScript, Fastify, React, TailwindCSS, PostgreSQL, and `fdroidserver`.
 
-## Quick Start
+## Single-Executable All-in-One Runner
 
-### 1. Run the setup script
-- **Windows (PowerShell):**
-  ```powershell
-  .\scripts\setup.ps1
-  ```
-- **Linux / macOS:**
-  ```bash
-  chmod +x scripts/setup.sh
-  ./scripts/setup.sh
-  ```
+You can run Storefront as a single executable file across desktop platforms (Windows, macOS, Linux). The application packs all required services (PostgreSQL database, Node.js Fastify backend, Nginx reverse proxy, and F-Droid tools) into a **single self-contained Docker image** (`storefront-all-in-one`).
 
-This generates random secrets in `.env`, initializes `data/` bind-mount folders, and saves a private backup of your credentials in `storefront-credentials.txt` (gitignored).
+When you run the executable:
+1. Automatically provisions configuration (`.env`) and secure credentials (`storefront-credentials.txt`) on first launch.
+2. Initializes data directories (`data/`).
+3. Automatically builds the all-in-one Docker image and runs the container with persistent volumes.
 
-### 2. Start with Docker Compose
+### Running from source:
 ```bash
-docker compose up -d --build
+npm install
+npm run wrapper
 ```
 
-### 3. Configure & Publish
-- Open your `PUBLIC_BASE_URL` (e.g. `https://apps.omgrod.me`) and click **Login** in the top-right corner using the credentials from `storefront-credentials.txt`.
-- In `/admin`, customize **Store Settings**, register apps in **Apps**, publish `.ipa`/`.apk` files directly, or create scoped API keys for GitHub Actions (`uses: OmgRod/Storefront@v1`).
+### Automated Packaging via GitHub Actions
+We've included a GitHub Actions workflow (`.github/workflows/package-executables.yml`) that automatically cross-compiles Storefront for Windows, macOS, and Linux whenever you push or trigger a workflow dispatch, saving the binaries (`storefront-win.exe`, `storefront-mac`, `storefront-linux`) as downloadable workflow artifacts.
