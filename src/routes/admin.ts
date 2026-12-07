@@ -92,6 +92,18 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
+  fastify.delete<{ Params: { id: string } }>('/api/admin/keys/:id/destroy', async (request, reply) => {
+    const id = Number(request.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return reply.code(400).send({ error: 'Invalid key ID' });
+    }
+    const result = await pool.query('DELETE FROM api_keys WHERE id = $1 RETURNING id', [id]);
+    if (result.rowCount === 0) {
+      return reply.code(404).send({ error: 'API key not found' });
+    }
+    return { ok: true };
+  });
+
   fastify.get('/api/admin/releases', async () => {
     const { rows } = await pool.query(
       `SELECT id, app_slug, platform, version, version_code, title, description,
@@ -476,6 +488,17 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
       return reply.code(404).send({ error: 'App not found' });
     }
     await rebuildAltstoreIndex();
+    return { ok: true };
+  });
+
+  fastify.delete<{ Params: { slug: string } }>('/api/admin/apps/:slug/itch', async (request, reply) => {
+    const result = await pool.query(
+      'UPDATE apps SET itch_target = NULL WHERE slug = $1 RETURNING slug',
+      [request.params.slug]
+    );
+    if (result.rowCount === 0) {
+      return reply.code(404).send({ error: 'App not found' });
+    }
     return { ok: true };
   });
 
