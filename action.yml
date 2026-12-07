@@ -45,6 +45,18 @@ inputs:
     description: "Minimum iOS version (optional, e.g. 16.0)"
     required: false
     default: ""
+  push-to-itch:
+    description: "Whether to push release to itch.io via Butler (true/false)"
+    required: false
+    default: "false"
+  itch-target:
+    description: "itch.io project target (e.g. username/game)"
+    required: false
+    default: ""
+  itch-channel:
+    description: "itch.io channel (e.g. windows, osx, linux, android)"
+    required: false
+    default: ""
 
 runs:
   using: "composite"
@@ -63,6 +75,9 @@ runs:
         TITLE: ${{ inputs.title }}
         DESCRIPTION: ${{ inputs.description }}
         MIN_OS_VERSION: ${{ inputs.min-os-version }}
+        PUSH_TO_ITCH: ${{ inputs.push-to-itch }}
+        ITCH_TARGET: ${{ inputs.itch-target }}
+        ITCH_CHANNEL: ${{ inputs.itch-channel }}
       run: |
         set -euo pipefail
         BASE_URL="${STOREFRONT_URL%/}"
@@ -98,6 +113,15 @@ runs:
         fi
         if [ -n "${MIN_OS_VERSION}" ]; then
           ARGS+=(-F "minOsVersion=${MIN_OS_VERSION}")
+        fi
+        if [ -n "${PUSH_TO_ITCH}" ]; then
+          ARGS+=(-F "pushToItch=${PUSH_TO_ITCH}")
+        fi
+        if [ -n "${ITCH_TARGET}" ]; then
+          ARGS+=(-F "itchTarget=${ITCH_TARGET}")
+        fi
+        if [ -n "${ITCH_CHANNEL}" ]; then
+          ARGS+=(-F "itchChannel=${ITCH_CHANNEL}")
         fi
 
         HTTP_RESP=$(curl -sS -L -w "\n%{http_code}" "${ARGS[@]}")

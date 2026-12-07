@@ -166,6 +166,19 @@ export default function AdminDashboard() {
   const [relDesc, setRelDesc] = useState('');
   const [relFile, setRelFile] = useState<File | null>(null);
   const [uploadingRel, setUploadingRel] = useState(false);
+  const [pushingItchItem, setPushingItchItem] = useState<ReleaseItem | null>(null);
+  const [itchTargetInput, setItchTargetInput] = useState('');
+  const [itchChannelInput, setItchChannelInput] = useState('');
+  const [pushingItchLoading, setPushingItchLoading] = useState(false);
+
+  const openItchModal = (item: ReleaseItem) => {
+    setPushingItchItem(item);
+    const foundApp = apps.find((a) => a.slug === item.app_slug);
+    setItchTargetInput((foundApp as any)?.itch_target || '');
+    let defChannel = item.platform;
+    if (item.platform === 'macos') defChannel = 'osx';
+    setItchChannelInput(defChannel);
+  };
 
   // API key form state
   const [keyName, setKeyName] = useState('');
@@ -969,6 +982,109 @@ export default function AdminDashboard() {
         {tab === 'releases' && (
           <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
             <h2 className="mb-4 text-base font-semibold">Recent Releases (Grouped by Version)</h2>
+            {pushingItchItem && (
+              <div className="mb-6 rounded-2xl border border-rose-500/40 bg-zinc-950/95 p-5 space-y-4 shadow-xl">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold text-rose-300">
+                      Publish {pushingItchItem.app_slug} ({pushingItchItem.platform}) v{pushingItchItem.version} to itch.io
+                    </h3>
+                    <p className="text-xs text-zinc-400">
+                      Upload release artifact directly to itch.io using Butler.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setPushingItchItem(null)}
+                    className="text-xs text-zinc-400 hover:text-white cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!itchTargetInput.trim()) {
+                      notify('Enter itch.io project target (e.g. username/game)');
+                      return;
+                    }
+                    setPushingItchLoading(true);
+                    notify(`Pushing ${pushingItchItem.app_slug} to itch.io (${itchTargetInput}:${itchChannelInput})...`);
+                    try {
+                      const res = await fetch('/api/admin/butler/push', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          releaseId: pushingItchItem.id,
+                          target: itchTargetInput.trim(),
+                          channel: itchChannelInput.trim(),
+                        }),
+                      });
+                      const data = await res.json().catch(() => ({}));
+                      if (!res.ok) {
+                        notify(data.error || 'Push failed');
+                      } else {
+                        notify(`Successfully pushed to ${data.target}:${data.channel}!`);
+                        setPushingItchItem(null);
+                      }
+                    } catch {
+                      notify('Failed to connect to server');
+                    } finally {
+                      setPushingItchLoading(false);
+                    }
+                  }}
+                  className="space-y-3"
+                >
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">
+                        itch.io Project Target <span className="text-rose-400">*</span>
+                      </label>
+                      <input
+                        required
+                        value={itchTargetInput}
+                        onChange={(e) => setItchTargetInput(e.target.value)}
+                        placeholder="e.g. omgrod/my-game"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-200"
+                      />
+                      <p className="mt-1 text-[11px] text-zinc-500">Format: username/gamename as registered on itch.io</p>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">
+                        Channel <span className="text-rose-400">*</span>
+                      </label>
+                      <select
+                        value={itchChannelInput}
+                        onChange={(e) => setItchChannelInput(e.target.value)}
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-200"
+                      >
+                        <option value="windows">windows</option>
+                        <option value="osx">osx (macOS)</option>
+                        <option value="linux">linux</option>
+                        <option value="android">android</option>
+                        <option value="universal">universal</option>
+                      </select>
+                      <p className="mt-1 text-[11px] text-zinc-500">itch.io distribution channel name</p>
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setPushingItchItem(null)}
+                      className="rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={pushingItchLoading}
+                      className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-50 cursor-pointer"
+                    >
+                      {pushingItchLoading ? 'Pushing via Butler...' : 'Upload to itch.io'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
             {editingGroup && (
               <form
                 onSubmit={handleSaveReleaseGroup}
@@ -1188,22 +1304,9 @@ export default function AdminDashboard() {
                           <span className="font-mono text-zinc-400">{item.file_name}</span>
                           <span className="text-zinc-500">({formatBytes(item.file_size)})</span>
                           <button
-                            onClick={async () => {
-                              const target = window.prompt(
-                                `Push ${item.app_slug} (${item.platform}) to itch.io?\nEnter target (user/game):`
-                              );
-                              if (!target) return;
-                              notify(`Pushing to itch.io (${target})...`);
-                              const res = await fetch('/api/admin/butler/push', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ releaseId: item.id, target }),
-                              });
-                              const data = await res.json().catch(() => ({}));
-                              notify(res.ok ? `Pushed to ${data.target}:${data.channel}!` : data.error || 'Push failed');
-                            }}
+                            onClick={() => openItchModal(item)}
                             title="Push to itch.io via Butler"
-                            className="rounded bg-rose-950/60 border border-rose-800/50 px-1.5 py-0.5 text-[10px] text-rose-300 hover:bg-rose-900/60 cursor-pointer"
+                            className="rounded bg-rose-950/60 border border-rose-800/50 px-2 py-0.5 text-[10px] font-medium text-rose-300 hover:bg-rose-900/60 cursor-pointer"
                           >
                             itch.io
                           </button>

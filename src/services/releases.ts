@@ -10,6 +10,7 @@ import { getAppFromDb } from '../db/apps.js';
 import { pool } from '../db/index.js';
 import { ApiKeyRecord, Platform } from '../types.js';
 import { rebuildAltstoreIndex } from './altstore.js';
+import { pushReleaseToItch } from './butler.js';
 import { enqueueFdroidUpdate, syncFdroidMetadata } from './fdroid.js';
 
 const VALID_PLATFORMS: Platform[] = ['ios', 'android', 'windows', 'macos', 'linux'];
@@ -281,9 +282,25 @@ export async function processReleaseUpload(
       });
     }
 
+    const pushToItchVal = fields.pushToItch === 'true' || fields.push_to_itch === 'true';
+    let itchResult: { target: string; channel: string; output: string } | null = null;
+    if (pushToItchVal) {
+      try {
+        itchResult = await pushReleaseToItch(
+          rows[0].id,
+          fields.itchTarget || fields.itch_target,
+          fields.itchChannel || fields.itch_channel
+        );
+      } catch (err) {
+        console.error('[releases] Butler push to itch failed:', err);
+      }
+    }
+
     return {
       release: rows[0],
       fdroidQueued: platform === 'android',
+      itchPushed: Boolean(itchResult),
+      itchResult,
     };
   } finally {
     if (tempFilePath) {
