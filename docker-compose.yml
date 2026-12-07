@@ -42,10 +42,15 @@ services:
       CONFIG_PATH: /data/config/apps.config.yaml
       ALTSTORE_DIR: /data/public/altstore
       FDROID_DIR: /data/fdroid
+      LINUX_DIR: /data/linux
+      FLATPAK_DIR: /data/public/flatpak
     volumes:
       - ./data/public:/data/public
       - ./data/fdroid:/data/fdroid
       - ./data/config:/data/config
+      - ./data/linux:/data/linux
+      - ./data/packages:/data/packages
+      - ./data/releases:/data/releases
     networks:
       - storefront_net
 

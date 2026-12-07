@@ -25,6 +25,28 @@ interface ReleaseItem {
   created_at: string;
 }
 
+type LinuxFormat = 'zip' | 'deb' | 'appimage' | 'flatpak';
+
+interface LinuxFormatInfo {
+  id: number;
+  format: LinuxFormat;
+  fileName: string;
+  version: string;
+  fileSize: string;
+  sha256: string;
+  status: string;
+  arch: string | null;
+  url: string;
+}
+
+interface LinuxInfo {
+  packageName: string;
+  arch: string;
+  aptRepoUrl: string;
+  formats: Partial<Record<LinuxFormat, LinuxFormatInfo | null>>;
+  flatpak: { bundleUrl: string; refUrl: string; installUrl: string } | null;
+}
+
 interface AppDetailData {
   store: {
     baseUrl: string;
@@ -51,7 +73,7 @@ interface AppDetailData {
     } | null;
     windows: { bin: string | null; scoopManifestUrl: string } | null;
     macos: { caskToken: string; appName: string | null; homebrewCaskUrl: string } | null;
-    linux: { packageName: string; arch: string; aptRepoUrl: string } | null;
+    linux: LinuxInfo | null;
   };
   releases: ReleaseItem[];
 }
@@ -129,6 +151,13 @@ const PLATFORM_COLORS: Record<string, string> = {
   windows: 'border-sky-500/30 bg-sky-500/10 text-sky-300',
   macos: 'border-purple-500/30 bg-purple-500/10 text-purple-300',
   linux: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
+};
+
+const LINUX_FORMAT_LABELS: Record<LinuxFormat, { label: string; hint: string; icon: string }> = {
+  zip: { label: 'ZIP (portable)', hint: 'Unzip and run the included executable.', icon: '🗜️' },
+  deb: { label: 'Debian / Ubuntu', hint: 'sudo apt install ./file.deb', icon: '📦' },
+  appimage: { label: 'AppImage', hint: 'chmod +x and run directly.', icon: '🧩' },
+  flatpak: { label: 'Flatpak', hint: 'Sandboxed install from this store.', icon: '🫧' },
 };
 
 export default function AppDetailPage({ slug }: { slug: string }) {
@@ -341,6 +370,76 @@ export default function AppDetailPage({ slug }: { slug: string }) {
                   {copied === 'apt' ? 'Copied' : 'Copy'}
                 </button>
               </div>
+            )}
+            {app.linux?.flatpak && (
+              <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2">
+                <span className="text-xs font-medium text-amber-300 shrink-0">Linux (Flatpak):</span>
+                <code className="flex-1 overflow-x-auto text-xs text-zinc-300 whitespace-nowrap">
+                  {`curl -fsSL ${app.linux.flatpak.installUrl} | bash`}
+                </code>
+                <button
+                  onClick={() =>
+                    copyText('flatpak', `curl -fsSL ${app.linux!.flatpak!.installUrl} | bash`)
+                  }
+                  className="shrink-0 inline-flex items-center gap-1 rounded bg-zinc-800 px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-700 cursor-pointer"
+                >
+                  {copied === 'flatpak' ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                  {copied === 'flatpak' ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Linux Formats */}
+        {app.linux && Object.values(app.linux.formats).some((f) => f && f.status === 'ready') && (
+          <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5 mb-8">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+              <h2 className="text-base font-semibold">Linux Downloads</h2>
+              <span className="text-xs text-zinc-500">
+                Every Linux upload is converted into all of these formats automatically.
+              </span>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {(Object.keys(LINUX_FORMAT_LABELS) as LinuxFormat[]).map((format) => {
+                const build = app.linux?.formats[format];
+                if (!build || build.status !== 'ready') return null;
+                const info = LINUX_FORMAT_LABELS[format];
+                return (
+                  <div
+                    key={format}
+                    className="flex items-start justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 text-sm font-medium text-zinc-100">
+                        <span>{info.icon}</span>
+                        {info.label}
+                      </div>
+                      <p className="mt-1 text-xs text-zinc-400">{info.hint}</p>
+                      <p className="mt-1 text-[11px] text-zinc-500 break-all">
+                        {build.fileName} · {formatBytes(build.fileSize)}
+                      </p>
+                    </div>
+                    <a
+                      href={build.url}
+                      className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/25 transition"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Get
+                    </a>
+                  </div>
+                );
+              })}
+            </div>
+            {app.linux.flatpak && (
+              <p className="mt-3 text-xs text-zinc-500">
+                Flatpak ref:{' '}
+                <a
+                  href={app.linux.flatpak.refUrl}
+                  className="text-indigo-300 hover:text-indigo-200 underline break-all"
+                >
+                  {app.linux.flatpak.refUrl}
+                </a>
+              </p>
             )}
           </section>
         )}

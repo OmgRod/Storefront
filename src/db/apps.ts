@@ -25,6 +25,16 @@ interface DbAppRow {
   linux_enabled: boolean;
   linux_package_name: string | null;
   linux_arch: string | null;
+  linux_flatpak_id: string | null;
+  linux_flatpak_runtime: string | null;
+  linux_flatpak_runtime_version: string | null;
+  linux_flatpak_sdk: string | null;
+  linux_flatpak_branch: string | null;
+  linux_executable: string | null;
+  linux_summary: string | null;
+  linux_deb_depends: string | null;
+  linux_categories: string[] | null;
+  linux_finish_args: string[] | null;
 }
 
 function mapRow(row: DbAppRow): AppDefinition {
@@ -67,6 +77,16 @@ function mapRow(row: DbAppRow): AppDefinition {
           enabled: true,
           packageName: row.linux_package_name ?? undefined,
           arch: row.linux_arch ?? 'amd64',
+          flatpakId: row.linux_flatpak_id ?? undefined,
+          flatpakRuntime: row.linux_flatpak_runtime ?? 'org.freedesktop.Platform',
+          flatpakRuntimeVersion: row.linux_flatpak_runtime_version ?? '24.08',
+          flatpakSdk: row.linux_flatpak_sdk ?? 'org.freedesktop.Sdk',
+          flatpakBranch: row.linux_flatpak_branch ?? 'stable',
+          executable: row.linux_executable ?? undefined,
+          summary: row.linux_summary ?? undefined,
+          debDepends: row.linux_deb_depends ?? undefined,
+          categories: row.linux_categories ?? ['Utility'],
+          finishArgs: row.linux_finish_args ?? [],
         }
       : undefined,
   };
@@ -78,7 +98,10 @@ export async function listAppsFromDb(): Promise<AppDefinition[]> {
             screenshot_urls, ios_enabled, ios_bundle_id, android_enabled,
             android_package_name, android_categories, android_license, android_source_code_url,
             windows_enabled, windows_bin, macos_enabled, macos_cask_token, macos_app_name,
-            linux_enabled, linux_package_name, linux_arch
+            linux_enabled, linux_package_name, linux_arch,
+            linux_flatpak_id, linux_flatpak_runtime, linux_flatpak_runtime_version,
+            linux_flatpak_sdk, linux_flatpak_branch, linux_executable,
+            linux_summary, linux_deb_depends, linux_categories, linux_finish_args
      FROM apps
      ORDER BY created_at ASC`
   );
@@ -91,7 +114,10 @@ export async function getAppFromDb(slug: string): Promise<AppDefinition | null> 
             screenshot_urls, ios_enabled, ios_bundle_id, android_enabled,
             android_package_name, android_categories, android_license, android_source_code_url,
             windows_enabled, windows_bin, macos_enabled, macos_cask_token, macos_app_name,
-            linux_enabled, linux_package_name, linux_arch
+            linux_enabled, linux_package_name, linux_arch,
+            linux_flatpak_id, linux_flatpak_runtime, linux_flatpak_runtime_version,
+            linux_flatpak_sdk, linux_flatpak_branch, linux_executable,
+            linux_summary, linux_deb_depends, linux_categories, linux_finish_args
      FROM apps
      WHERE slug = $1`,
     [slug]

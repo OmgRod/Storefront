@@ -21,6 +21,8 @@ export const env: EnvConfig = {
   configPath: process.env.CONFIG_PATH ?? path.resolve(process.cwd(), 'data/config/apps.config.yaml'),
   altstoreDir: process.env.ALTSTORE_DIR ?? path.resolve(process.cwd(), 'data/public/altstore'),
   fdroidDir: process.env.FDROID_DIR ?? path.resolve(process.cwd(), 'data/fdroid'),
+  linuxDir: process.env.LINUX_DIR ?? path.resolve(process.cwd(), 'data/linux'),
+  flatpakDir: process.env.FLATPAK_DIR ?? path.resolve(process.cwd(), 'data/public/flatpak'),
 };
 
 let currentConfig: StoreConfig | null = null;

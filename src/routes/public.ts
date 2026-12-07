@@ -7,20 +7,75 @@ import { env, getStoreConfig } from '../config.js';
 import { listAppsFromDb } from '../db/apps.js';
 import { pool } from '../db/index.js';
 import { buildAptPackages, buildAptPackagesGz, buildAptRelease } from '../services/apt.js';
+import {
+  flatpakRepoUrl,
+  getFlatpakPackage,
+  listFlatpakPackages,
+  renderFlatpakInstallScript,
+  renderFlatpakRef,
+  renderFlatpakRepoFile,
+} from '../services/flatpak.js';
 import { buildHomebrewCask } from '../services/homebrew.js';
+import {
+  getBuildById,
+  getBuildsForApp,
+  getLatestBuildsByApp,
+  LINUX_FORMATS,
+  resolveBuildPath,
+} from '../services/linuxBuilds.js';
 import { buildScoopBucketIndex, buildScoopManifest, getScoopRepoDir } from '../services/scoop.js';
-import { ReleaseRecord } from '../types.js';
+import { getLocalReleasePath } from '../services/releasePaths.js';
+import { LinuxBuildRecord, ReleaseRecord } from '../types.js';
 
-function getLocalReleasePath(rel: ReleaseRecord): string {
-  const safeSlug = path.basename(rel.app_slug);
-  const safeFile = path.basename(rel.file_name);
-  if (rel.platform === 'ios') {
-    return path.join(env.altstoreDir, 'ipa', safeSlug, safeFile);
+const BUILD_CONTENT_TYPES: Record<string, string> = {
+  zip: 'application/zip',
+  deb: 'application/vnd.debian.binary-package',
+  appimage: 'application/x-executable',
+  flatpak: 'application/octet-stream',
+};
+
+function buildDownloadUrl(build: LinuxBuildRecord, baseUrl: string): string {
+  return `${baseUrl}/api/public/linux/builds/${build.id}/download`;
+}
+
+function linuxFormatInfo(build: LinuxBuildRecord | undefined, baseUrl: string) {
+  if (!build) return null;
+  return {
+    id: build.id,
+    format: build.format,
+    fileName: build.file_name,
+    version: build.version,
+    fileSize: build.file_size,
+    sha256: build.sha256,
+    status: build.status,
+    arch: build.arch,
+    url: buildDownloadUrl(build, baseUrl),
+  };
+}
+
+function linuxMetadataFor(builds: LinuxBuildRecord[], config: ReturnType<typeof getStoreConfig>, packageName: string, arch: string) {
+  const formats: Record<string, ReturnType<typeof linuxFormatInfo>> = {};
+  for (const format of LINUX_FORMATS) {
+    formats[format] = linuxFormatInfo(
+      builds.find((build) => build.format === format),
+      config.baseUrl
+    );
   }
-  if (rel.platform === 'android') {
-    return path.join(env.fdroidDir, 'repo', safeFile);
-  }
-  return path.join(env.dataDir, 'releases', path.basename(rel.platform), safeSlug, safeFile);
+  const flatpakBuild = builds.find((build) => build.format === 'flatpak' && build.status === 'ready');
+  return {
+    packageName,
+    arch,
+    aptRepoUrl: `${config.baseUrl}/apt`,
+    flatpakRepoUrl: flatpakRepoUrl(),
+    formats,
+    flatpak: flatpakBuild
+      ? {
+          bundleUrl: buildDownloadUrl(flatpakBuild, config.baseUrl),
+          refUrl: `${config.baseUrl}/flatpak/${encodeURIComponent(flatpakBuild.app_slug)}.flatpakref`,
+          installUrl: `${config.baseUrl}/flatpak/install/${encodeURIComponent(flatpakBuild.app_slug)}.sh`,
+        }
+      : null,
+  };
 }
 
 export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
@@ -85,6 +140,117 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
       return reply.send(fs.createReadStream(filePath));
     }
   );
+
+  // --- Linux converted formats & Flatpak repository ---
+  fastify.get<{ Params: { id: string } }>(
+    '/api/public/linux/builds/:id/download',
+    async (request, reply) => {
+      const id = Number(request.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        return reply.code(400).send({ error: 'Invalid build ID' });
+      }
+      const build = await getBuildById(id);
+      if (!build || build.status !== 'ready') {
+        return reply.code(404).send({ error: 'Linux build not found' });
+      }
+      if (build.external_url) {
+        try {
+          const parsed = new URL(build.external_url);
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            return reply.redirect(build.external_url);
+          }
+        } catch {
+          // Fall through to 400.
+        }
+        return reply.code(400).send({ error: 'Invalid external build URL' });
+      }
+      const filePath = resolveBuildPath(build);
+      if (!filePath || !(await fsp.access(filePath).then(() => true).catch(() => false))) {
+        return reply.code(404).send({ error: 'Linux build file not found on disk' });
+      }
+      const safeFileName = path.basename(build.file_name).replace(/["\r\n\\]/g, '');
+      reply.header('Content-Disposition', `attachment; filename="${safeFileName}"`);
+      return reply
+        .type(BUILD_CONTENT_TYPES[build.format] ?? 'application/octet-stream')
+        .send(fs.createReadStream(filePath));
+    }
+  );
+
+  fastify.get<{ Params: { slug: string } }>('/api/public/linux/apps/:slug/builds', async (request, reply) => {
+    const config = getStoreConfig();
+    const builds = await getBuildsForApp(request.params.slug);
+    if (builds.length === 0) {
+      return reply.code(404).send({ error: 'No Linux builds found for this app' });
+    }
+    return { builds: builds.map((build) => linuxFormatInfo(build, config.baseUrl)) };
+  });
+
+  fastify.get('/flatpak', async (_request, reply) => {
+    const config = getStoreConfig();
+    const packages = await listFlatpakPackages();
+    return reply
+      .type('text/plain; charset=utf-8')
+      .send(
+        [
+          `${config.storeName} Flatpak Repository`,
+          '',
+          `Repo: ${flatpakRepoUrl()}`,
+          `Repo file: ${config.baseUrl}/flatpak/store.flatpakrepo`,
+          '',
+          ...packages.flatMap((pkg) => [
+            `${pkg.app.name} (${pkg.meta.flatpakId})`,
+            `  Ref: ${config.baseUrl}/flatpak/${encodeURIComponent(pkg.app.slug)}.flatpakref`,
+            `  Install: curl -fsSL ${config.baseUrl}/flatpak/install/${encodeURIComponent(pkg.app.slug)}.sh | bash`,
+            `  Bundle: ${buildDownloadUrl(pkg.build, config.baseUrl)}`,
+            '',
+          ]),
+        ].join('\n')
+      );
+  });
+
+  fastify.get('/flatpak/store.flatpakrepo', async (_request, reply) => {
+    return reply.type('text/plain; charset=utf-8').send(renderFlatpakRepoFile());
+  });
+
+  fastify.get<{ Params: { slug: string } }>('/flatpak/:slug.flatpakref', async (request, reply) => {
+    const pkg = await getFlatpakPackage(request.params.slug);
+    if (!pkg) {
+      return reply.code(404).send({ error: 'Flatpak app not found' });
+    }
+    return reply.type('text/plain; charset=utf-8').send(renderFlatpakRef(pkg));
+  });
+
+  fastify.get<{ Params: { slug: string } }>(
+    '/flatpak/install/:slug.sh',
+    async (request, reply) => {
+      const pkg = await getFlatpakPackage(request.params.slug);
+      if (!pkg) {
+        return reply.code(404).send({ error: 'Flatpak app not found' });
+      }
+      return reply
+        .type('text/x-shellscript; charset=utf-8')
+        .send(renderFlatpakInstallScript(pkg));
+    }
+  );
+
+  fastify.get('/api/public/flatpak/apps', async () => {
+    const config = getStoreConfig();
+    const packages = await listFlatpakPackages();
+    return {
+      repoUrl: flatpakRepoUrl(),
+      repoFileUrl: `${config.baseUrl}/flatpak/store.flatpakrepo`,
+      apps: packages.map((pkg) => ({
+        slug: pkg.app.slug,
+        name: pkg.app.name,
+        id: pkg.meta.flatpakId,
+        branch: pkg.meta.flatpakBranch,
+        version: pkg.build.version,
+        refUrl: `${config.baseUrl}/flatpak/${encodeURIComponent(pkg.app.slug)}.flatpakref`,
+        installUrl: `${config.baseUrl}/flatpak/install/${encodeURIComponent(pkg.app.slug)}.sh`,
+        bundleUrl: buildDownloadUrl(pkg.build, config.baseUrl),
+      })),
+    };
+  });
 
   // --- Windows Scoop Bucket ---
   const serveScoopGit = async (request: { params: { '*': string } }, reply: any) => {
@@ -254,11 +420,43 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
         [appSlug, fileName]
       );
       const rel = rows[0];
+
       if (!rel) {
-        return reply.code(404).send({ error: 'Package not found' });
+        const { rows: buildRows } = await pool.query<{
+          external_url: string | null;
+          storage_path: string | null;
+        }>(
+          `SELECT external_url, storage_path FROM linux_builds
+           WHERE app_slug = $1 AND format = 'deb' AND status = 'ready' AND file_name = $2
+           ORDER BY created_at DESC LIMIT 1`,
+          [appSlug, fileName]
+        );
+        const build = buildRows[0];
+        if (!build) {
+          return reply.code(404).send({ error: 'Package not found' });
+        }
+        if (build.external_url && /^https?:\/\//i.test(build.external_url)) {
+          return reply.redirect(build.external_url);
+        }
+        const buildPath = build.storage_path
+          ? path.resolve(env.dataDir, build.storage_path)
+          : '';
+        if (
+          !buildPath.startsWith(path.resolve(env.dataDir) + path.sep) ||
+          !(await fsp.access(buildPath).then(() => true).catch(() => false))
+        ) {
+          return reply.code(404).send({ error: 'Package file not found on disk' });
+        }
+        reply.header('Content-Disposition', `attachment; filename="${path.basename(fileName)}"`);
+        return reply.type('application/vnd.debian.binary-package').send(fs.createReadStream(buildPath));
       }
+
       if (rel.external_url) {
-        return reply.redirect(rel.external_url);
+        const parsed = new URL(rel.external_url);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          return reply.redirect(rel.external_url);
+        }
+        return reply.code(400).send({ error: 'Invalid external release URL' });
       }
       const filePath = getLocalReleasePath(rel);
       try {
@@ -287,6 +485,10 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
        ORDER BY created_at DESC`,
       [app.slug]
     );
+
+    const linuxBuilds = await getBuildsForApp(app.slug);
+    const latestLinuxVersion = linuxBuilds[0]?.version;
+    const latestLinuxBuilds = linuxBuilds.filter((b) => b.version === latestLinuxVersion);
 
     const { rows: newsRows } = await pool.query(
       `SELECT id, identifier, title, caption, date, tint_color, image_url, url, app_slug, notify, created_at
@@ -341,11 +543,12 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
             }
           : null,
         linux: app.linux?.enabled
-          ? {
-              packageName: app.linux.packageName || app.slug,
-              arch: app.linux.arch || 'amd64',
-              aptRepoUrl: `${config.baseUrl}/apt`,
-            }
+          ? linuxMetadataFor(
+              latestLinuxBuilds,
+              config,
+              app.linux.packageName || app.slug,
+              app.linux.arch || 'amd64'
+            )
           : null,
       },
       releases,
@@ -368,6 +571,8 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
     for (const rel of latestReleases) {
       releaseMap.set(`${rel.app_slug}:${rel.platform}`, rel);
     }
+
+    const latestBuilds = await getLatestBuildsByApp();
 
     const apps = dbApps.map((app) => ({
       slug: app.slug,
@@ -412,6 +617,22 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
             arch: app.linux.arch || 'amd64',
             aptRepoUrl: `${config.baseUrl}/apt`,
             latest: releaseMap.get(`${app.slug}:linux`) ?? null,
+            formats: Object.fromEntries(
+              LINUX_FORMATS.map((format) => {
+                const build = latestBuilds.get(`${app.slug}:${format}`);
+                return [format, linuxFormatInfo(build, config.baseUrl)];
+              })
+            ),
+            flatpak: latestBuilds.has(`${app.slug}:flatpak`)
+              ? {
+                  bundleUrl: buildDownloadUrl(
+                    latestBuilds.get(`${app.slug}:flatpak`) as LinuxBuildRecord,
+                    config.baseUrl
+                  ),
+                  refUrl: `${config.baseUrl}/flatpak/${encodeURIComponent(app.slug)}.flatpakref`,
+                  installUrl: `${config.baseUrl}/flatpak/install/${encodeURIComponent(app.slug)}.sh`,
+                }
+              : null,
           }
         : null,
     }));

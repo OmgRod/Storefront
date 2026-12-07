@@ -12,9 +12,17 @@ import { listAppsFromDb } from '../db/apps.js';
 import { pool } from '../db/index.js';
 import { rebuildAltstoreIndex } from '../services/altstore.js';
 import { enqueueFdroidUpdate, getFdroidStatus, syncFdroidConfig, syncFdroidMetadata } from '../services/fdroid.js';
+import { getLocalReleasePath } from '../services/releasePaths.js';
 import { processReleaseUpload, ReleaseUploadError } from '../services/releases.js';
 import { getSchedulerState, refreshAllRepos, setSchedulerInterval } from '../services/scheduler.js';
 import { getButlerStatus, pushReleaseToItch, setButlerApiKey } from '../services/butler.js';
+import {
+  getBuildsForRelease,
+  linuxToolStatus,
+  writeFlatpakMetadataFiles,
+  rebuildAllLinuxBuilds,
+  rebuildLinuxBuilds,
+} from '../services/linuxBuilds.js';
 import { Platform } from '../types.js';
 
 export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
@@ -227,12 +235,7 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
         let finalFileName = existing.file_name;
         if (tempFilePath) {
           finalFileName = path.basename(uploadedFileName || existing.file_name);
-          const destDir =
-            existing.platform === 'ios'
-              ? path.join(env.altstoreDir, 'ipa', existing.app_slug)
-              : existing.platform === 'android'
-              ? path.join(env.fdroidDir, 'repo')
-              : path.join(env.dataDir, 'releases', existing.platform, existing.app_slug);
+          const destDir = path.dirname(getLocalReleasePath(existing));
           await fs.mkdir(destDir, { recursive: true });
           await fs.rename(tempFilePath, path.join(destDir, finalFileName));
           tempFilePath = null;
@@ -309,6 +312,44 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
+  // --- Linux format conversion ---
+  fastify.get('/api/admin/linux/status', async () => {
+    return { tools: await linuxToolStatus() };
+  });
+
+  fastify.get<{ Params: { id: string } }>(
+    '/api/admin/releases/:id/linux-builds',
+    async (request, reply) => {
+      const id = Number(request.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        return reply.code(400).send({ error: 'Invalid release ID' });
+      }
+      return { builds: await getBuildsForRelease(id) };
+    }
+  );
+
+  fastify.post<{ Params: { id: string } }>(
+    '/api/admin/releases/:id/rebuild-linux',
+    async (request, reply) => {
+      const id = Number(request.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        return reply.code(400).send({ error: 'Invalid release ID' });
+      }
+      try {
+        const builds = await rebuildLinuxBuilds(id);
+        return { ok: true, builds };
+      } catch (err) {
+        return reply.code(400).send({
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  );
+
+  fastify.post('/api/admin/linux/rebuild-all', async () => {
+    return { ok: true, ...(await rebuildAllLinuxBuilds()) };
+  });
+
   fastify.post('/api/admin/uploads', async (request, reply) => {
     const file = await request.file();
     if (!file) {
@@ -339,6 +380,9 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.post('/api/admin/releases', async (request, reply) => {
     try {
       const result = await processReleaseUpload(request);
+      if (result.linuxConversion?.builds?.some((b) => b.format === 'flatpak' && b.status === 'ready')) {
+        await writeFlatpakMetadataFiles();
+      }
       return reply.code(201).send(result);
     } catch (err) {
       if (err instanceof ReleaseUploadError) {
@@ -361,6 +405,7 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
       config: { ...getConfigStatus(), appCount: dbApps.length },
       altstore: { ready: Boolean(altstoreUpdatedAt), lastUpdatedAt: altstoreUpdatedAt },
       fdroid: getFdroidStatus(),
+      linux: { tools: await linuxToolStatus() },
       scheduler: getSchedulerState(),
     };
   });
@@ -387,6 +432,24 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
       androidCategories?: string[];
       androidLicense?: string;
       androidSourceCodeUrl?: string;
+      windowsEnabled?: boolean;
+      windowsBin?: string;
+      macosEnabled?: boolean;
+      macosCaskToken?: string;
+      macosAppName?: string;
+      linuxEnabled?: boolean;
+      linuxPackageName?: string;
+      linuxArch?: string;
+      linuxFlatpakId?: string;
+      linuxFlatpakRuntime?: string;
+      linuxFlatpakRuntimeVersion?: string;
+      linuxFlatpakSdk?: string;
+      linuxFlatpakBranch?: string;
+      linuxExecutable?: string;
+      linuxSummary?: string;
+      linuxDebDepends?: string;
+      linuxCategories?: string[];
+      linuxFinishArgs?: string[];
     };
   }>('/api/admin/apps', async (request, reply) => {
     const b = request.body ?? {};
@@ -412,9 +475,13 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
          ios_enabled, ios_bundle_id, android_enabled, android_package_name,
          android_categories, android_license, android_source_code_url,
          windows_enabled, windows_bin, macos_enabled, macos_cask_token, macos_app_name,
-         linux_enabled, linux_package_name, linux_arch
+         linux_enabled, linux_package_name, linux_arch,
+         linux_flatpak_id, linux_flatpak_runtime, linux_flatpak_runtime_version,
+         linux_flatpak_sdk, linux_flatpak_branch, linux_executable, linux_summary,
+         linux_deb_depends, linux_categories, linux_finish_args
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
+               $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)
        ON CONFLICT (slug) DO UPDATE SET
          name = EXCLUDED.name,
          developer_name = EXCLUDED.developer_name,
@@ -437,7 +504,17 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
          macos_app_name = EXCLUDED.macos_app_name,
          linux_enabled = EXCLUDED.linux_enabled,
          linux_package_name = EXCLUDED.linux_package_name,
-         linux_arch = EXCLUDED.linux_arch`,
+         linux_arch = EXCLUDED.linux_arch,
+         linux_flatpak_id = EXCLUDED.linux_flatpak_id,
+         linux_flatpak_runtime = EXCLUDED.linux_flatpak_runtime,
+         linux_flatpak_runtime_version = EXCLUDED.linux_flatpak_runtime_version,
+         linux_flatpak_sdk = EXCLUDED.linux_flatpak_sdk,
+         linux_flatpak_branch = EXCLUDED.linux_flatpak_branch,
+         linux_executable = EXCLUDED.linux_executable,
+         linux_summary = EXCLUDED.linux_summary,
+         linux_deb_depends = EXCLUDED.linux_deb_depends,
+         linux_categories = EXCLUDED.linux_categories,
+         linux_finish_args = EXCLUDED.linux_finish_args`,
       [
         slug,
         name,
@@ -469,14 +546,27 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
         typeof (b as Record<string, unknown>).linuxPackageName === 'string'
           ? ((b as Record<string, unknown>).linuxPackageName as string).trim() || null
           : null,
-        typeof (b as Record<string, unknown>).linuxArch === 'string'
-          ? ((b as Record<string, unknown>).linuxArch as string).trim() || 'amd64'
-          : 'amd64',
+        typeof b.linuxArch === 'string' ? b.linuxArch.trim() || 'amd64' : 'amd64',
+        b.linuxFlatpakId?.trim() || null,
+        b.linuxFlatpakRuntime?.trim() || 'org.freedesktop.Platform',
+        b.linuxFlatpakRuntimeVersion?.trim() || '24.08',
+        b.linuxFlatpakSdk?.trim() || 'org.freedesktop.Sdk',
+        b.linuxFlatpakBranch?.trim() || 'stable',
+        b.linuxExecutable?.trim() || null,
+        b.linuxSummary?.trim() || null,
+        b.linuxDebDepends?.trim() || null,
+        Array.isArray(b.linuxCategories) && b.linuxCategories.length > 0
+          ? b.linuxCategories.map((c) => c.trim()).filter(Boolean)
+          : ['Utility'],
+        Array.isArray(b.linuxFinishArgs)
+          ? b.linuxFinishArgs.map((arg) => arg.trim()).filter(Boolean)
+          : ['--share=network', '--socket=x11', '--socket=wayland', '--filesystem=home'],
       ]
     );
 
     await rebuildAltstoreIndex();
     await syncFdroidMetadata();
+    await writeFlatpakMetadataFiles();
     return reply.code(201).send({ ok: true, slug });
   });
 
@@ -538,6 +628,7 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
     const reloaded = loadStoreConfig();
     await rebuildAltstoreIndex();
     await syncFdroidConfig(reloaded);
+    await writeFlatpakMetadataFiles();
     return { ok: true, config: reloaded };
   });
 
@@ -545,6 +636,7 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
     const config = loadStoreConfig();
     const altstore = await rebuildAltstoreIndex();
     await syncFdroidMetadata(config);
+    await writeFlatpakMetadataFiles();
     return { ok: true, config: getConfigStatus(), altstore };
   });
 

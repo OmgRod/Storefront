@@ -6,6 +6,7 @@ import { env, getStoreConfig } from '../config.js';
 import { getAppFromDb, listAppsFromDb } from '../db/apps.js';
 import { pool } from '../db/index.js';
 import { ReleaseRecord } from '../types.js';
+import { getLocalReleasePath } from './releasePaths.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -84,7 +85,7 @@ export async function buildScoopManifest(appSlug: string) {
   let exePath = app.windows.bin || null;
 
   if (!exePath && latest.file_name.toLowerCase().endsWith('.zip')) {
-    const localZip = path.join(env.dataDir, 'releases', 'windows', app.slug, latest.file_name);
+    const localZip = getLocalReleasePath(latest);
     const hasLocal = await fs
       .access(localZip)
       .then(() => true)

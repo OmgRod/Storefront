@@ -52,7 +52,21 @@ interface AppItem {
   };
   windows?: { enabled: boolean; bin?: string };
   macos?: { enabled: boolean; caskToken?: string; appName?: string };
-  linux?: { enabled: boolean; packageName?: string; arch?: string };
+  linux?: {
+    enabled: boolean;
+    packageName?: string;
+    arch?: string;
+    flatpakId?: string;
+    flatpakRuntime?: string;
+    flatpakRuntimeVersion?: string;
+    flatpakSdk?: string;
+    flatpakBranch?: string;
+    executable?: string;
+    summary?: string;
+    debDepends?: string;
+    categories?: string[];
+    finishArgs?: string[];
+  };
 }
 
 interface ReleaseItem {
@@ -143,6 +157,11 @@ export default function AdminDashboard() {
   const [linuxEnabled, setLinuxEnabled] = useState(false);
   const [linuxPackageName, setLinuxPackageName] = useState('');
   const [linuxArch, setLinuxArch] = useState('amd64');
+  const [linuxFlatpakId, setLinuxFlatpakId] = useState('');
+  const [linuxExecutable, setLinuxExecutable] = useState('');
+  const [linuxSummary, setLinuxSummary] = useState('');
+  const [linuxDebDepends, setLinuxDebDepends] = useState('');
+  const [linuxCategories, setLinuxCategories] = useState('Utility');
 
   // Publish release form state
   const [relApp, setRelApp] = useState('');
@@ -285,6 +304,11 @@ export default function AdminDashboard() {
         linuxEnabled,
         linuxPackageName: linuxPackageName.trim(),
         linuxArch: linuxArch.trim() || 'amd64',
+        linuxFlatpakId: linuxFlatpakId.trim(),
+        linuxExecutable: linuxExecutable.trim(),
+        linuxSummary: linuxSummary.trim(),
+        linuxDebDepends: linuxDebDepends.trim(),
+        linuxCategories: linuxCategories.split(',').map((s) => s.trim()).filter(Boolean),
       }),
     });
     if (!res.ok) {
@@ -318,6 +342,11 @@ export default function AdminDashboard() {
     setLinuxEnabled(false);
     setLinuxPackageName('');
     setLinuxArch('amd64');
+    setLinuxFlatpakId('');
+    setLinuxExecutable('');
+    setLinuxSummary('');
+    setLinuxDebDepends('');
+    setLinuxCategories('Utility');
   };
 
   const editApp = (a: AppItem) => {
@@ -342,6 +371,11 @@ export default function AdminDashboard() {
     setLinuxEnabled(Boolean(a.linux?.enabled));
     setLinuxPackageName(a.linux?.packageName || '');
     setLinuxArch(a.linux?.arch || 'amd64');
+    setLinuxFlatpakId(a.linux?.flatpakId || '');
+    setLinuxExecutable(a.linux?.executable || '');
+    setLinuxSummary(a.linux?.summary || '');
+    setLinuxDebDepends(a.linux?.debDepends || '');
+    setLinuxCategories((a.linux?.categories || ['Utility']).join(', '));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -725,7 +759,7 @@ export default function AdminDashboard() {
                         checked={linuxEnabled}
                         onChange={(e) => setLinuxEnabled(e.target.checked)}
                       />
-                      Linux (APT)
+                      Linux (DEB / AppImage / Flatpak)
                     </label>
                     <input
                       value={linuxPackageName}
@@ -737,6 +771,36 @@ export default function AdminDashboard() {
                       value={linuxArch}
                       onChange={(e) => setLinuxArch(e.target.value)}
                       placeholder="arch (amd64, arm64, all)"
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      value={linuxFlatpakId}
+                      onChange={(e) => setLinuxFlatpakId(e.target.value)}
+                      placeholder="Flatpak ID (e.g. com.example.App)"
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      value={linuxExecutable}
+                      onChange={(e) => setLinuxExecutable(e.target.value)}
+                      placeholder="executable inside ZIP (optional)"
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      value={linuxSummary}
+                      onChange={(e) => setLinuxSummary(e.target.value)}
+                      placeholder="short summary (optional)"
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      value={linuxDebDepends}
+                      onChange={(e) => setLinuxDebDepends(e.target.value)}
+                      placeholder="deb Depends (optional)"
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      value={linuxCategories}
+                      onChange={(e) => setLinuxCategories(e.target.value)}
+                      placeholder="desktop categories (Utility, Game)"
                       className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
                     />
                   </div>
@@ -1322,6 +1386,30 @@ export default function AdminDashboard() {
                         >
                           <Pencil className="h-3 w-3" /> Edit
                         </button>
+                        {group.items.some((i) => i.platform === 'linux') && (
+                          <button
+                            onClick={async () => {
+                              const linuxRelease = group.items.find((i) => i.platform === 'linux');
+                              if (!linuxRelease) return;
+                              const res = await fetch(
+                                `/api/admin/releases/${linuxRelease.id}/rebuild-linux`,
+                                { method: 'POST' }
+                              );
+                              const data = await res.json().catch(() => ({}));
+                              if (res.ok) {
+                                const ready = (data.builds || []).filter(
+                                  (b: { status: string }) => b.status === 'ready'
+                                ).length;
+                                notify(`Rebuilt ${ready} Linux format(s)`);
+                              } else {
+                                notify(data.error || 'Linux rebuild failed');
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded-md border border-amber-800/60 bg-amber-950/40 px-2.5 py-1 text-xs text-amber-300 hover:bg-amber-900/50 cursor-pointer"
+                          >
+                            <RefreshCw className="h-3 w-3" /> Linux
+                          </button>
+                        )}
                         <button
                           onClick={async () => {
                             for (const item of group.items) {

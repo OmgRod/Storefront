@@ -8,12 +8,15 @@ import { FastifyRequest } from 'fastify';
 import { env, getStoreConfig } from '../config.js';
 import { getAppFromDb } from '../db/apps.js';
 import { pool } from '../db/index.js';
-import { ApiKeyRecord, Platform } from '../types.js';
+import { ApiKeyRecord, LinuxFormat, LinuxSourceFormat, Platform } from '../types.js';
 import { rebuildAltstoreIndex } from './altstore.js';
 import { pushReleaseToItch } from './butler.js';
 import { enqueueFdroidUpdate, syncFdroidMetadata } from './fdroid.js';
+import { processLinuxRelease } from './linuxBuilds.js';
+import { detectSourceFormat } from './linuxFormats.js';
 
 const VALID_PLATFORMS: Platform[] = ['ios', 'android', 'windows', 'macos', 'linux'];
+const VALID_LINUX_FORMATS: LinuxFormat[] = ['zip', 'deb', 'appimage', 'flatpak'];
 
 function sanitizeSegment(value: string): string {
   return value.replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -32,6 +35,33 @@ function defaultExtensionForPlatform(platform: Platform): string {
     case 'linux':
       return '.deb';
   }
+}
+
+function extensionForLinuxFormat(format: LinuxSourceFormat): string {
+  switch (format) {
+    case 'zip':
+      return '.zip';
+    case 'deb':
+      return '.deb';
+    case 'appimage':
+      return '.AppImage';
+    case 'flatpak':
+      return '.flatpak';
+    case 'tar':
+      return '.tar.gz';
+    default:
+      return '';
+  }
+}
+
+function inferLinuxFormatFromName(name: string): LinuxSourceFormat {
+  const lower = name.toLowerCase();
+  if (lower.endsWith('.appimage')) return 'appimage';
+  if (lower.endsWith('.flatpak')) return 'flatpak';
+  if (lower.endsWith('.deb')) return 'deb';
+  if (lower.endsWith('.zip')) return 'zip';
+  if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz') || lower.endsWith('.tar')) return 'tar';
+  return 'unknown';
 }
 
 export class ReleaseUploadError extends Error {
@@ -194,6 +224,7 @@ export async function processReleaseUpload(
     const safeVersion = sanitizeSegment(version);
     let fileName: string;
     let finalPath: string | null = null;
+    let linuxSourceFormat: LinuxSourceFormat | null = null;
 
     if (platform === 'ios') {
       fileName = `${safeVersion}.ipa`;
@@ -208,11 +239,39 @@ export async function processReleaseUpload(
       await fsp.mkdir(targetDir, { recursive: true });
       finalPath = path.join(targetDir, fileName);
     } else {
-      const ext =
+      const originalExt =
         (uploadedFileName ? path.extname(uploadedFileName) : '') ||
-        (externalUrl ? path.extname(new URL(externalUrl).pathname) : '') ||
-        defaultExtensionForPlatform(platform);
-      fileName = `${safeSlug}-${safeVersion}${sanitizeSegment(ext)}`;
+        (externalUrl ? path.extname(new URL(externalUrl).pathname) : '');
+
+      if (platform === 'linux') {
+        const requestedFormat = fields.linuxFormat?.toLowerCase();
+        if (
+          requestedFormat &&
+          !VALID_LINUX_FORMATS.includes(requestedFormat as LinuxFormat) &&
+          requestedFormat !== 'tar'
+        ) {
+          throw new ReleaseUploadError(
+            400,
+            `linuxFormat must be one of: ${[...VALID_LINUX_FORMATS, 'tar', 'auto'].join(', ')}`
+          );
+        }
+        const requested =
+          requestedFormat && requestedFormat !== 'auto'
+            ? (requestedFormat as LinuxSourceFormat)
+            : null;
+        linuxSourceFormat =
+          requested ??
+          (tempFilePath
+            ? await detectSourceFormat(tempFilePath, uploadedFileName || originalExt)
+            : inferLinuxFormatFromName(originalExt));
+        const detectedExt = extensionForLinuxFormat(linuxSourceFormat);
+        const ext = detectedExt || sanitizeSegment(originalExt) || defaultExtensionForPlatform(platform);
+        fileName = `${safeSlug}-${safeVersion}${ext}`;
+      } else {
+        const ext = originalExt || defaultExtensionForPlatform(platform);
+        fileName = `${safeSlug}-${safeVersion}${sanitizeSegment(ext)}`;
+      }
+
       if (tempFilePath) {
         const targetDir = path.join(env.dataDir, 'packages', platform, safeSlug);
         await fsp.mkdir(targetDir, { recursive: true });
@@ -243,9 +302,9 @@ export async function processReleaseUpload(
     const { rows } = await pool.query(
       `INSERT INTO releases (
          app_slug, platform, version, version_code, title, description,
-         min_os_version, file_name, file_size, sha256, external_url
+         min_os_version, file_name, file_size, sha256, external_url, source_format
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        ON CONFLICT (app_slug, platform, version)
        DO UPDATE SET
          version_code = EXCLUDED.version_code,
@@ -256,8 +315,9 @@ export async function processReleaseUpload(
          file_size = EXCLUDED.file_size,
          sha256 = EXCLUDED.sha256,
          external_url = EXCLUDED.external_url,
+         source_format = EXCLUDED.source_format,
          created_at = NOW()
-       RETURNING id, app_slug, platform, version, version_code, title, file_name, file_size, sha256, external_url, created_at`,
+       RETURNING id, app_slug, platform, version, version_code, title, file_name, file_size, sha256, external_url, source_format, created_at`,
       [
         appSlug,
         platform,
@@ -270,6 +330,7 @@ export async function processReleaseUpload(
         fileSize,
         sha256,
         externalUrl,
+        platform === 'linux' ? linuxSourceFormat : null,
       ]
     );
 
@@ -280,6 +341,21 @@ export async function processReleaseUpload(
       enqueueFdroidUpdate().catch((err) => {
         console.error('[releases] Background fdroid update failed:', err);
       });
+    }
+
+    let linuxConversion: { builds?: Awaited<ReturnType<typeof processLinuxRelease>>; error?: string } | null =
+      null;
+    if (platform === 'linux' && fields.convertLinux !== 'false') {
+      try {
+        const builds = await processLinuxRelease(rows[0].id, {
+          sourceFormat: linuxSourceFormat ?? undefined,
+        });
+        linuxConversion = { builds };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error('[releases] Linux conversion failed:', message);
+        linuxConversion = { error: message };
+      }
     }
 
     const pushToItchVal = fields.pushToItch === 'true' || fields.push_to_itch === 'true';
@@ -299,6 +375,7 @@ export async function processReleaseUpload(
     return {
       release: rows[0],
       fdroidQueued: platform === 'android',
+      linuxConversion,
       itchPushed: Boolean(itchResult),
       itchResult,
     };

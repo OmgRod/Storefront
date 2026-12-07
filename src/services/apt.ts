@@ -4,11 +4,22 @@ import { getStoreConfig } from '../config.js';
 import { listAppsFromDb } from '../db/apps.js';
 import { pool } from '../db/index.js';
 import { ReleaseRecord } from '../types.js';
+import { getLatestBuildsByApp } from './linuxBuilds.js';
+import { sanitizeDebVersion, toDebArch } from './linuxFormats.js';
+
+function sanitizePackageName(value: string): string {
+  return (
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'app'
+  );
+}
 
 export async function buildAptPackages(arch: string): Promise<string> {
   const apps = await listAppsFromDb();
   const linuxApps = apps.filter(
-    (a) => a.linux?.enabled && (a.linux.arch || 'amd64') === arch
+    (a) => a.linux?.enabled && toDebArch(a.linux.arch) === arch
   );
 
   if (linuxApps.length === 0) {
@@ -28,25 +39,31 @@ export async function buildAptPackages(arch: string): Promise<string> {
   for (const rel of releases) {
     releaseBySlug.set(rel.app_slug, rel);
   }
+  const buildsByApp = await getLatestBuildsByApp();
 
   const stanzas: string[] = [];
   for (const app of linuxApps) {
     const rel = releaseBySlug.get(app.slug);
     if (!rel) continue;
 
-    const pkgName = app.linux?.packageName || app.slug;
-    const pkgArch = app.linux?.arch || 'amd64';
+    const pkgName = sanitizePackageName(app.linux?.packageName || app.slug);
+    const pkgArch = toDebArch(app.linux?.arch);
     const desc = (app.subtitle || app.description || app.name).replace(/\r?\n/g, ' ');
+    const debBuild = buildsByApp.get(`${app.slug}:deb`);
+    const fileName = debBuild?.file_name ?? rel.file_name;
+    const fileSize = debBuild?.file_size ?? rel.file_size;
+    const sha256 = debBuild?.sha256 ?? rel.sha256;
+    const version = sanitizeDebVersion(debBuild?.version ?? rel.version);
 
     stanzas.push(
       [
         `Package: ${pkgName}`,
-        `Version: ${rel.version}`,
+        `Version: ${version}`,
         `Architecture: ${pkgArch}`,
         `Maintainer: ${app.developerName}`,
-        `Filename: pool/main/${app.slug}/${rel.file_name}`,
-        `Size: ${rel.file_size}`,
-        `SHA256: ${rel.sha256}`,
+        `Filename: pool/main/${app.slug}/${fileName}`,
+        `Size: ${fileSize}`,
+        `SHA256: ${sha256}`,
         `Description: ${desc}`,
       ].join('\n')
     );

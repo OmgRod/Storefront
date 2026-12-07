@@ -28,11 +28,35 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
     git \
+    dpkg \
+    flatpak \
+    ostree \
+    squashfs-tools \
+    fakeroot \
+    unzip \
+    zip \
+    patchelf \
+    file \
     && rm -rf /var/lib/apt/lists/* \
     && sed -i 's/raise ResParserError("res1 must be zero!")/pass/' /usr/lib/python3/dist-packages/androguard/core/bytecodes/axml/__init__.py \
     && python3 -c "import zipfile; zipfile.ZipFile('/tmp/butler.zip').extractall('/usr/local/bin')" \
     && chmod +x /usr/local/bin/butler \
     && rm -f /tmp/butler.zip
+
+# appimagetool is not packaged in Debian; vendor it so AppImage builds work
+# without FUSE (the extracted AppRun is executed directly).
+RUN set -eux; \
+    case "${TARGETARCH}" in \
+      amd64) APPIMAGE_ARCH=x86_64 ;; \
+      arm64) APPIMAGE_ARCH=aarch64 ;; \
+      *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${APPIMAGE_ARCH}.AppImage" -o /tmp/appimagetool; \
+    chmod +x /tmp/appimagetool; \
+    mkdir -p /opt/appimagetool; \
+    cd /opt/appimagetool; \
+    /tmp/appimagetool --appimage-extract >/dev/null; \
+    rm -f /tmp/appimagetool
 
 WORKDIR /app
 
@@ -44,11 +68,12 @@ COPY src/db/migrations ./dist/db/migrations
 COPY --from=builder /app/public ./public
 COPY config ./config
 
-RUN mkdir -p /data/public/altstore /data/fdroid/repo /data/fdroid/metadata /data/config
+RUN mkdir -p /data/public/altstore /data/public/flatpak /data/fdroid/repo /data/fdroid/metadata /data/config /data/linux /data/packages /data/releases
 
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOST=0.0.0.0
+ENV APPIMAGETOOL_PATH=/opt/appimagetool/squashfs-root/AppRun
 
 EXPOSE 3000
 

@@ -15,6 +15,7 @@ import { publicRoutes } from './routes/public.js';
 import { releaseRoutes } from './routes/releases.js';
 import { ensureAltstoreDirs, rebuildAltstoreIndex } from './services/altstore.js';
 import { ensureFdroidDirs, syncFdroidMetadata } from './services/fdroid.js';
+import { ensureLinuxDirs, writeFlatpakMetadataFiles } from './services/linuxBuilds.js';
 import { initScheduler } from './services/scheduler.js';
 import { syncScoopBucket } from './services/scoop.js';
 
@@ -27,15 +28,18 @@ async function main() {
   const config = loadStoreConfig();
   await ensureAltstoreDirs();
   await ensureFdroidDirs();
+  await ensureLinuxDirs();
   await rebuildAltstoreIndex();
   await syncFdroidMetadata(config);
   await syncScoopBucket();
+  await writeFlatpakMetadataFiles();
   await initScheduler();
 
   const watcher = watchStoreConfig(async (updatedConfig) => {
     console.log('[config] Detected change in apps.config.yaml, syncing outputs...');
     await rebuildAltstoreIndex();
     await syncFdroidMetadata(updatedConfig);
+    await writeFlatpakMetadataFiles();
   });
 
   const fastify = Fastify({
@@ -84,6 +88,16 @@ async function main() {
       if (base.endsWith('.apk')) {
         res.setHeader('Content-Type', 'application/vnd.android.package-archive');
       }
+    },
+  });
+
+  // Serve the generated Flatpak OSTree repository (/flatpak/repo/...)
+  await fastify.register(fastifyStatic, {
+    root: path.join(env.flatpakDir, 'repo'),
+    prefix: '/flatpak/repo/',
+    decorateReply: false,
+    setHeaders: (res) => {
+      res.setHeader('Cache-Control', 'no-cache');
     },
   });
 

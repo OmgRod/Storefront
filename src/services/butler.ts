@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { env } from '../config.js';
 import { pool } from '../db/index.js';
 import { ReleaseRecord } from '../types.js';
+import { getLocalReleasePath } from './releasePaths.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -50,16 +51,6 @@ export function defaultItchChannel(platform: string): string {
     default:
       return platform;
   }
-}
-
-function getLocalReleasePath(rel: ReleaseRecord): string {
-  if (rel.platform === 'ios') {
-    return path.join(env.altstoreDir, 'ipa', rel.app_slug, rel.file_name);
-  }
-  if (rel.platform === 'android') {
-    return path.join(env.fdroidDir, 'repo', rel.file_name);
-  }
-  return path.join(env.dataDir, 'releases', rel.platform, rel.app_slug, rel.file_name);
 }
 
 export async function pushReleaseToItch(

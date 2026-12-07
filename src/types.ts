@@ -34,6 +34,56 @@ export interface LinuxAppConfig {
   enabled: boolean;
   packageName?: string;
   arch?: string;
+  flatpakId?: string;
+  flatpakRuntime?: string;
+  flatpakRuntimeVersion?: string;
+  flatpakSdk?: string;
+  flatpakBranch?: string;
+  executable?: string;
+  summary?: string;
+  debDepends?: string;
+  categories?: string[];
+  finishArgs?: string[];
+}
+
+/** The on-disk formats Storefront understands for Linux payloads. */
+export type LinuxFormat = 'zip' | 'deb' | 'appimage' | 'flatpak';
+export type LinuxSourceFormat = LinuxFormat | 'tar' | 'unknown';
+
+export interface LinuxBuildRecord {
+  id: number;
+  release_id: number;
+  app_slug: string;
+  version: string;
+  format: LinuxFormat;
+  file_name: string;
+  file_size: string;
+  sha256: string;
+  storage_path: string | null;
+  external_url: string | null;
+  is_primary: boolean;
+  status: 'pending' | 'ready' | 'failed';
+  error: string | null;
+  arch: string | null;
+  created_at: Date;
+  updated_at: Date;
+  supported_providers: string[];
+  provider_selection: 'auto' | 'scoop' | 'altstore' | 'fdroid';
+}
+
+export interface LinuxPayloadRecord {
+  release_id: number;
+  source_format: LinuxSourceFormat;
+  payload_path: string;
+  source_path: string | null;
+  executable: string | null;
+  icon_path: string | null;
+  desktop_path: string | null;
+  arch: string;
+  metadata: Record<string, unknown>;
+  error: string | null;
+  created_at: Date;
+  updated_at: Date;
 }
 
 export interface AppDefinition {
@@ -78,6 +128,8 @@ export interface EnvConfig {
   configPath: string;
   altstoreDir: string;
   fdroidDir: string;
+  linuxDir: string;
+  flatpakDir: string;
 }
 
 export interface ReleaseRecord {
@@ -93,6 +145,8 @@ export interface ReleaseRecord {
   file_size: string; // pg returns BIGINT as string
   sha256: string;
   external_url: string | null;
+  source_format?: LinuxSourceFormat | null;
+  converted_at?: Date | null;
   created_at: Date;
 }
 

@@ -54,7 +54,8 @@ export default function DocsPage() {
               </li>
               <li>
                 <strong className="text-zinc-200">Desktop (Windows / macOS / Linux):</strong> Check the platform box
-                to enable Scoop, Homebrew Cask, or APT repository generation for that app.
+                to enable Scoop, Homebrew Cask, APT, and Flatpak generation for that app. Linux apps also accept an
+                optional Flatpak ID, executable name, summary, and package dependencies.
               </li>
               <li>
                 <strong className="text-zinc-200">Editing:</strong> Click <strong className="text-zinc-200">Edit</strong>{' '}
@@ -88,6 +89,39 @@ export default function DocsPage() {
           </section>
 
           <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-6">
+            <div className="flex items-center gap-2 text-amber-400 mb-2">
+              <Upload className="h-4 w-4" />
+              <h2 className="text-base font-semibold text-zinc-100">2b. Linux Formats &amp; Flatpak</h2>
+            </div>
+            <p className="text-sm text-zinc-400 leading-relaxed">
+              Upload any supported Linux artifact and Storefront produces all four formats automatically:
+            </p>
+            <ul className="mt-3 list-disc list-inside space-y-1.5 text-sm text-zinc-400">
+              <li>
+                <strong className="text-zinc-200">Normal form:</strong> a ZIP containing an executable and any libraries
+                or assets alongside it in the same folder.
+              </li>
+              <li>
+                <strong className="text-zinc-200">Other inputs:</strong> <code className="text-zinc-200">.deb</code>,{' '}
+                <code className="text-zinc-200">.AppImage</code>, and <code className="text-zinc-200">.flatpak</code>{' '}
+                uploads are unpacked, normalized, and rebuilt as ZIP, DEB, AppImage, and Flatpak.
+              </li>
+              <li>
+                <strong className="text-zinc-200">Metadata:</strong> names, descriptions, icons, package IDs, and
+                categories come from the app record in the database, with optional per-app overrides in the admin form.
+              </li>
+              <li>
+                <strong className="text-zinc-200">Flatpak repository:</strong> generated apps are exported into a live
+                OSTree repository served from <code className="text-zinc-200">/flatpak/repo/</code>, with a
+                <code className="text-zinc-200"> .flatpakref</code> and install script per app.
+              </li>
+            </ul>
+            <pre className="mt-3 rounded-lg bg-zinc-950 border border-zinc-800 p-3 text-xs text-zinc-300 overflow-x-auto">
+              {`curl -fsSL ${origin}/flatpak/install/<app-slug>.sh | bash\n# or\nflatpak install ${origin}/flatpak/<app-slug>.flatpakref`}
+            </pre>
+          </section>
+
+          <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-6">
             <div className="flex items-center gap-2 text-sky-400 mb-2">
               <Monitor className="h-4 w-4" />
               <h2 className="text-base font-semibold text-zinc-100">3. Package Manager Endpoints</h2>
@@ -109,6 +143,12 @@ export default function DocsPage() {
                 <strong className="text-amber-300">Linux (APT):</strong>
                 <pre className="mt-1 rounded-lg bg-zinc-950 border border-zinc-800 p-3 text-xs text-zinc-300 overflow-x-auto">
                   {`curl -fsSL ${origin}/apt/setup.sh | sudo bash\nsudo apt install -y <package-name>`}
+                </pre>
+              </div>
+              <div>
+                <strong className="text-amber-300">Linux (Flatpak):</strong>
+                <pre className="mt-1 rounded-lg bg-zinc-950 border border-zinc-800 p-3 text-xs text-zinc-300 overflow-x-auto">
+                  {`curl -fsSL ${origin}/flatpak/install/<app-slug>.sh | bash`}
                 </pre>
               </div>
             </div>

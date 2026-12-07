@@ -4,6 +4,7 @@ import { env } from '../config.js';
 import { rebuildAltstoreIndex } from './altstore.js';
 import { buildAptRelease } from './apt.js';
 import { enqueueFdroidUpdate, syncFdroidMetadata } from './fdroid.js';
+import { writeFlatpakMetadataFiles } from './linuxBuilds.js';
 import { buildScoopBucketIndex, syncScoopBucket } from './scoop.js';
 
 export interface SchedulerState {
@@ -39,6 +40,7 @@ export async function refreshAllRepos(): Promise<{ ok: boolean; lastRunAt: strin
     await syncScoopBucket();
     await buildScoopBucketIndex();
     await buildAptRelease();
+    await writeFlatpakMetadataFiles();
     state.lastRunAt = new Date().toISOString();
     return { ok: true, lastRunAt: state.lastRunAt };
   } catch (err) {
