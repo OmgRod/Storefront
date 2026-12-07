@@ -20,6 +20,7 @@ interface NewsData {
     baseUrl: string;
     name: string;
     iconUrl: string;
+    altstoreUrl: string;
   };
   news: NewsItem;
 }
@@ -106,16 +107,26 @@ export default function NewsDetailPage({ identifier }: { identifier: string }) {
             </div>
           )}
           <div className="p-6 sm:p-8">
-            <div className="flex items-center gap-3 mb-3">
-              <span className="text-xs font-medium text-zinc-400 bg-zinc-800/60 px-2.5 py-1 rounded-md">
-                {news.date}
-              </span>
-              {news.tint_color && (
-                <span
-                  className="inline-block h-3 w-3 rounded-full"
-                  style={{ backgroundColor: news.tint_color }}
-                  title={`Tint Color: ${news.tint_color}`}
-                />
+            <div className="flex items-center justify-between flex-wrap gap-3 mb-3">
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-medium text-zinc-400 bg-zinc-800/60 px-2.5 py-1 rounded-md">
+                  {news.date}
+                </span>
+                {news.tint_color && (
+                  <span
+                    className="inline-block h-3 w-3 rounded-full"
+                    style={{ backgroundColor: news.tint_color }}
+                    title={`Tint Color: ${news.tint_color}`}
+                  />
+                )}
+              </div>
+              {news.app_slug && (
+                <a
+                  href={`/apps/${encodeURIComponent(news.app_slug)}`}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-400 bg-indigo-600/10 border border-indigo-500/20 px-3 py-1 rounded-full hover:bg-indigo-600/20 transition"
+                >
+                  <Smartphone className="h-3.5 w-3.5" /> Associated App: {news.app_slug}
+                </a>
               )}
             </div>
 
@@ -133,18 +144,24 @@ export default function NewsDetailPage({ identifier }: { identifier: string }) {
                   href={`/apps/${encodeURIComponent(news.app_slug)}`}
                   className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-500 transition"
                 >
-                  <Smartphone className="h-4 w-4" /> View App
+                  <Smartphone className="h-4 w-4" /> View App Details
                 </a>
               )}
-              {news.url && (
-                <a
-                  href={news.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-sm font-medium text-zinc-200 hover:bg-zinc-700 transition"
-                >
-                  <ExternalLink className="h-4 w-4" /> Open Link / AltStore Source
-                </a>
+              {store.altstoreUrl && (
+                <>
+                  <a
+                    href={`altstore://source?url=${encodeURIComponent(store.altstoreUrl)}`}
+                    className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-sm font-medium text-zinc-200 hover:bg-zinc-700 transition"
+                  >
+                    <ExternalLink className="h-4 w-4" /> Add Source to AltStore
+                  </a>
+                  <a
+                    href={`sidestore://source?url=${encodeURIComponent(store.altstoreUrl)}`}
+                    className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-sm font-medium text-zinc-200 hover:bg-zinc-700 transition"
+                  >
+                    <ExternalLink className="h-4 w-4" /> Add Source to SideStore
+                  </a>
+                </>
               )}
             </div>
           </div>

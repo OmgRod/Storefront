@@ -465,6 +465,7 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
         baseUrl: config.baseUrl,
         name: config.storeName,
         iconUrl: config.storeIconUrl,
+        altstoreUrl: `${config.baseUrl}/altstore/index.json`,
       },
       news: item,
     };
