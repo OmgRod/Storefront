@@ -91,6 +91,8 @@ export async function buildScoopManifest(appSlug: string) {
       .then(() => true)
       .catch(() => false);
     exePath = await detectExeInZip(hasLocal ? localZip : downloadUrl);
+  } else if (!exePath && latest.file_name.toLowerCase().endsWith('.exe')) {
+    exePath = path.basename(latest.file_name);
   }
 
   const manifest: Record<string, unknown> = {
