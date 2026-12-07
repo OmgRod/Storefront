@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Copy, Check, Download, ExternalLink, Lock, QrCode, Smartphone, Terminal, X } from 'lucide-react';
+import { NewsCard } from '../components/NewsCard';
+import { AppCard } from '../components/AppCard';
 
 interface ReleaseSummary {
   id: number;
@@ -315,38 +317,7 @@ export default function PublicStore() {
             <h2 className="mb-4 text-lg font-semibold">News &amp; Announcements</h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {catalog.news.map((item) => (
-                <div
-                  key={item.id}
-                  onClick={() => {
-                    window.location.href = `/news/${encodeURIComponent(item.identifier)}`;
-                  }}
-                  className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 overflow-hidden flex flex-col cursor-pointer transition hover:border-zinc-600"
-                >
-                  {item.image_url && (
-                    <img src={item.image_url} alt="" className="h-36 w-full object-cover bg-zinc-950" />
-                  )}
-                  <div className="p-4 flex-1 flex flex-col">
-                    <div className="text-[11px] text-zinc-500 mb-1">{item.date}</div>
-                    <h3 className="font-semibold text-sm text-zinc-100">{item.title}</h3>
-                    <p className="mt-1 text-xs text-zinc-400 flex-1">{item.caption}</p>
-                    <div className="mt-3 flex gap-3 items-center" onClick={(e) => e.stopPropagation()}>
-                      {item.app_slug && (
-                        <a
-                          href={`/apps/${encodeURIComponent(item.app_slug)}`}
-                          className="text-xs font-medium text-indigo-400 hover:underline"
-                        >
-                          View App
-                        </a>
-                      )}
-                      <a
-                        href={`/news/${encodeURIComponent(item.identifier)}`}
-                        className="text-xs font-medium text-zinc-300 hover:underline"
-                      >
-                        Read Details →
-                      </a>
-                    </div>
-                  </div>
-                </div>
+                <NewsCard key={item.id} item={item} />
               ))}
             </div>
           </section>
@@ -363,70 +334,13 @@ export default function PublicStore() {
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {catalog.apps.map((app) => (
-                <article
+                <AppCard
                   key={app.slug}
-                  onClick={() => {
-                    window.location.href = `/apps/${encodeURIComponent(app.slug)}`;
+                  app={app}
+                  onSelect={(selected) => {
+                    window.location.href = `/apps/${encodeURIComponent(selected.slug)}`;
                   }}
-                  className="flex flex-col rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5 transition hover:border-zinc-600 cursor-pointer"
-                >
-                  <div className="flex items-center gap-3.5">
-                    <img
-                      src={app.iconUrl || ''}
-                      alt=""
-                      className="h-13 w-13 rounded-xl border border-zinc-800 bg-zinc-950 object-cover"
-                      onError={(e) => {
-                        (e.currentTarget as HTMLImageElement).style.visibility = 'hidden';
-                      }}
-                    />
-                    <div className="min-w-0">
-                      <h3 className="truncate font-semibold">{app.name}</h3>
-                      <p className="truncate text-xs text-zinc-400">{app.developerName}</p>
-                    </div>
-                  </div>
-                  <p className="mt-3 flex-1 text-sm text-zinc-400 line-clamp-3">
-                    {app.subtitle || app.description}
-                  </p>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {app.ios && (
-                      <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-2.5 py-0.5 text-xs font-medium text-blue-300">
-                        iOS {app.ios.latest ? `v${app.ios.latest.version}` : 'No releases'}
-                      </span>
-                    )}
-                    {app.android && (
-                      <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
-                        Android {app.android.latest ? `v${app.android.latest.version}` : 'No releases'}
-                      </span>
-                    )}
-                    {app.windows && (
-                      <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-xs font-medium text-sky-300">
-                        Windows {app.windows.latest ? `v${app.windows.latest.version}` : 'No releases'}
-                      </span>
-                    )}
-                    {app.macos && (
-                      <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-2.5 py-0.5 text-xs font-medium text-purple-300">
-                        macOS {app.macos.latest ? `v${app.macos.latest.version}` : 'No releases'}
-                      </span>
-                    )}
-                    {app.linux && (
-                      <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-300">
-                        Linux {app.linux.latest ? `v${app.linux.latest.version}` : 'No releases'}
-                      </span>
-                    )}
-                  </div>
-                  {(app.ios?.latest || app.android?.latest || app.windows?.latest || app.macos?.latest || app.linux?.latest) && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedApp(app);
-                      }}
-                      className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800/80 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition cursor-pointer"
-                    >
-                      <Terminal className="h-3.5 w-3.5" />
-                      Install / Download
-                    </button>
-                  )}
-                </article>
+                />
               ))}
             </div>
           )}
