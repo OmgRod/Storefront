@@ -491,7 +491,7 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
     const latestLinuxBuilds = linuxBuilds.filter((b) => b.version === latestLinuxVersion);
 
     const { rows: newsRows } = await pool.query(
-      `SELECT id, identifier, title, caption, date, tint_color, image_url, url, app_slug, notify, created_at
+      `SELECT id, identifier, title, caption, content, date, tint_color, image_url, url, app_slug, notify, created_at
        FROM news
        ORDER BY date DESC, created_at DESC
        LIMIT 20`
@@ -638,7 +638,7 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
     }));
 
     const { rows: newsRows } = await pool.query(
-      `SELECT id, identifier, title, caption, date, tint_color, image_url, url, app_slug, notify, created_at
+      `SELECT id, identifier, title, caption, content, date, tint_color, image_url, url, app_slug, notify, created_at
        FROM news
        ORDER BY date DESC, created_at DESC
        LIMIT 20`
@@ -672,7 +672,7 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
     const config = getStoreConfig();
     const param = request.params.identifier;
     const { rows } = await pool.query(
-      `SELECT id, identifier, title, caption, date, tint_color, image_url, url, app_slug, notify, created_at
+      `SELECT id, identifier, title, caption, content, date, tint_color, image_url, url, app_slug, notify, created_at
        FROM news
        WHERE identifier = $1 OR id::text = $1`,
       [param]

@@ -666,7 +666,7 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
   // --- News (AltStore & Web) ---
   fastify.get('/api/admin/news', async () => {
     const { rows } = await pool.query(
-      `SELECT id, identifier, title, caption, date, tint_color, image_url, url, app_slug, notify, created_at
+      `SELECT id, identifier, title, caption, content, date, tint_color, image_url, url, app_slug, notify, created_at
        FROM news
        ORDER BY date DESC, created_at DESC`
     );
@@ -678,6 +678,7 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
       identifier?: string;
       title?: string;
       caption?: string;
+      content?: string;
       date?: string;
       tintColor?: string;
       imageUrl?: string;
@@ -690,6 +691,7 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
     const b = request.body || {};
     const title = b.title?.trim();
     const caption = b.caption?.trim();
+    const content = b.content?.trim() || null;
     const identifier = b.identifier?.trim() || crypto.randomUUID().replace(/-/g, '');
     const date = b.date?.trim() || new Date().toISOString().slice(0, 10);
     const url = b.url?.trim() || `${config.baseUrl}/news/${identifier}`;
@@ -699,22 +701,24 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
     }
 
     const { rows } = await pool.query(
-      `INSERT INTO news (identifier, title, caption, date, tint_color, image_url, url, app_slug, notify)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `INSERT INTO news (identifier, title, caption, content, date, tint_color, image_url, url, app_slug, notify)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        ON CONFLICT (identifier) DO UPDATE SET
          title = EXCLUDED.title,
          caption = EXCLUDED.caption,
+         content = EXCLUDED.content,
          date = EXCLUDED.date,
          tint_color = EXCLUDED.tint_color,
          image_url = EXCLUDED.image_url,
          url = EXCLUDED.url,
          app_slug = EXCLUDED.app_slug,
          notify = EXCLUDED.notify
-       RETURNING id, identifier, title, caption, date, tint_color, image_url, url, app_slug, notify, created_at`,
+       RETURNING id, identifier, title, caption, content, date, tint_color, image_url, url, app_slug, notify, created_at`,
       [
         identifier,
         title,
         caption,
+        content,
         date,
         b.tintColor?.trim() || null,
         b.imageUrl?.trim() || null,
