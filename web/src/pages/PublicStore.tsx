@@ -310,6 +310,31 @@ export default function PublicStore() {
               Then run <code className="text-zinc-200">sudo apt install &lt;package&gt;</code> for any Linux-enabled app below.
             </p>
           </div>
+
+          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5">
+            <h2 className="text-base font-semibold">Linux — Flatpak</h2>
+            <p className="mt-1 text-sm text-zinc-400">
+              Add this Flatpak repository to install sandboxed Linux apps.
+            </p>
+            <div className="mt-4 flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2">
+              <code className="flex-1 truncate text-xs text-emerald-300">
+                {store ? `flatpak remote-add --user --if-not-exists storefront ${store.baseUrl}/flatpak/repo/` : 'Loading...'}
+              </code>
+              <button
+                onClick={() =>
+                  store &&
+                  copyText('flatpakRepo', `flatpak remote-add --user --if-not-exists storefront ${store.baseUrl}/flatpak/repo/`)
+                }
+                className="inline-flex items-center gap-1 rounded-md bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700 cursor-pointer"
+              >
+                {copied === 'flatpakRepo' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied === 'flatpakRepo' ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+            <p className="mt-3 text-xs text-zinc-400">
+              Then run <code className="text-zinc-200">flatpak install storefront &lt;app-id&gt;</code> or click install on any app below.
+            </p>
+          </div>
         </section>
 
         {catalog?.news && catalog.news.length > 0 && (
