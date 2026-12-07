@@ -126,6 +126,10 @@ async function main() {
     return reply.sendFile('index.html');
   });
 
+  fastify.get('/news/:identifier', async (_request, reply) => {
+    return reply.sendFile('index.html');
+  });
+
   await fastify.register(publicRoutes);
   await fastify.register(authRoutes);
   await fastify.register(adminRoutes);
