@@ -306,8 +306,8 @@ export async function buildOutputs(
   };
   const icon = await resolveIconForBuild(payloadForBuild, meta, path.join(paths.workRoot, 'icons'));
 
-  // Determine which formats to build based on provider_selection
-  const selectedFormats = await selectProviderFormats(buildRecords[0]);
+  // Determine which formats to build
+  const selectedFormats = new Set<LinuxFormat>(LINUX_FORMATS);
   
   const results: LinuxBuildRecord[] = [];
   let flatpakSucceeded = false;
@@ -451,6 +451,7 @@ export async function processLinuxRelease(
       },
     });
 
+    const existingBuilds = await getBuildsForRelease(release.id);
     return await buildOutputs({
       release,
       app,
