@@ -571,11 +571,13 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
       notify?: boolean;
     };
   }>('/api/admin/news', async (request, reply) => {
+    const config = getStoreConfig();
     const b = request.body || {};
     const title = b.title?.trim();
     const caption = b.caption?.trim();
-    const identifier = b.identifier?.trim() || `news-${Date.now()}`;
+    const identifier = b.identifier?.trim() || crypto.randomUUID().replace(/-/g, '');
     const date = b.date?.trim() || new Date().toISOString().slice(0, 10);
+    const url = b.url?.trim() || `${config.baseUrl}/news/${identifier}`;
 
     if (!title || !caption) {
       return reply.code(400).send({ error: 'title and caption are required' });
@@ -601,7 +603,7 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
         date,
         b.tintColor?.trim() || null,
         b.imageUrl?.trim() || null,
-        b.url?.trim() || null,
+        url,
         b.appSlug?.trim() || null,
         Boolean(b.notify),
       ]

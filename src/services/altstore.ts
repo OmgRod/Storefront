@@ -75,6 +75,11 @@ export async function rebuildAltstoreIndex(): Promise<{ appCount: number; versio
     })
     .filter((app) => app.versions.length > 0);
 
+  await pool.query(
+    `UPDATE news SET url = $1 || '/news/' || identifier WHERE url IS NULL OR url = ''`,
+    [config.baseUrl]
+  );
+
   const { rows: newsRows } = await pool.query<{
     identifier: string;
     title: string;
@@ -100,7 +105,7 @@ export async function rebuildAltstoreIndex(): Promise<{ appCount: number; versio
     date: n.date,
     ...(n.tint_color ? { tintColor: n.tint_color } : {}),
     ...(n.image_url ? { imageURL: n.image_url } : {}),
-    ...(n.url ? { url: n.url } : {}),
+    url: n.url || `${config.baseUrl}/news/${n.identifier}`,
     ...(n.ios_bundle_id ? { appID: n.ios_bundle_id } : {}),
     notify: Boolean(n.notify),
   }));

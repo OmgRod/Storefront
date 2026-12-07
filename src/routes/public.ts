@@ -446,4 +446,27 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
       news: newsRows,
     };
   });
+
+  fastify.get<{ Params: { identifier: string } }>('/api/public/news/:identifier', async (request, reply) => {
+    const config = getStoreConfig();
+    const param = request.params.identifier;
+    const { rows } = await pool.query(
+      `SELECT id, identifier, title, caption, date, tint_color, image_url, url, app_slug, notify, created_at
+       FROM news
+       WHERE identifier = $1 OR id::text = $1`,
+      [param]
+    );
+    const item = rows[0];
+    if (!item) {
+      return reply.code(404).send({ error: 'News item not found' });
+    }
+    return {
+      store: {
+        baseUrl: config.baseUrl,
+        name: config.storeName,
+        iconUrl: config.storeIconUrl,
+      },
+      news: item,
+    };
+  });
 }
