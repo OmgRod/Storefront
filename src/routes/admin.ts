@@ -666,6 +666,7 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
       storeHeaderUrl?: string;
       tintColor?: string;
       altstoreIdentifier?: string;
+      socials?: Array<{ label: string; url: string; icon?: 'github' | 'twitter' | 'discord' | 'telegram' | 'web' }>;
     };
   }>('/api/admin/config', async (request) => {
     const current = getStoreConfig();
@@ -679,6 +680,8 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
       storeHeaderUrl: b.storeHeaderUrl?.trim() ?? current.storeHeaderUrl ?? '',
       tintColor: b.tintColor?.trim() || current.tintColor || '#4F46E5',
       altstoreIdentifier: b.altstoreIdentifier?.trim() || current.altstoreIdentifier,
+      socials: b.socials ?? current.socials ?? [],
+      apps: current.apps,
     };
 
     const tmpPath = `${env.configPath}.tmp`;

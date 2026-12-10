@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Copy, Check, Download, ExternalLink, QrCode, Smartphone, Terminal, X } from 'lucide-react';
 import { NewsCard } from '../components/NewsCard';
 import { AppCard } from '../components/AppCard';
+import { PublicHeader } from '../components/PublicHeader';
+import { Footer } from '../components/Footer';
 
 interface ReleaseSummary {
   id: number;
@@ -46,8 +48,11 @@ interface CatalogData {
     iconUrl: string;
     altstoreUrl: string;
     fdroidUrl: string;
-    scoopUrl?: string;
-    aptUrl?: string;
+    socials?: Array<{
+      label: string;
+      url: string;
+      icon?: 'github' | 'twitter' | 'discord' | 'telegram' | 'web';
+    }>;
   };
   apps: CatalogApp[];
   news?: NewsItem[];
@@ -85,44 +90,9 @@ export default function PublicStore() {
   const store = catalog?.store;
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      <div className="mx-auto max-w-5xl px-5 py-6">
-        <header className="flex items-center justify-between border-b border-zinc-800/80 pb-5">
-          <div className="flex items-center gap-3">
-            {store?.iconUrl ? (
-              <img
-                src={store.iconUrl}
-                alt=""
-                className="h-9 w-9 rounded-xl border border-zinc-800 object-cover bg-zinc-900"
-                onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).style.display = 'none';
-                }}
-              />
-            ) : (
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400">
-                <Smartphone className="h-4 w-4" />
-              </div>
-            )}
-            <span className="text-lg font-semibold tracking-tight">{store?.name ?? 'Storefront'}</span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <a
-              href="/docs"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition"
-            >
-              Docs
-            </a>
-            {loggedIn && (
-              <a
-                href="/admin"
-                className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-1.5 text-sm font-medium text-zinc-200 hover:bg-zinc-800 transition"
-              >
-                Dashboard
-              </a>
-            )}
-          </div>
-        </header>
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
+      <div className="mx-auto max-w-5xl px-5 py-6 w-full flex-1">
+        <PublicHeader storeName={store?.name} iconUrl={store?.iconUrl} loggedIn={loggedIn} />
 
         <section className="py-10">
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
@@ -504,7 +474,7 @@ export default function PublicStore() {
         </div>
       )}
 
-
+      <Footer storeName={store?.name} socials={store?.socials} />
     </div>
   );
 }

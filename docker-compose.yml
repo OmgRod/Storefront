@@ -65,6 +65,9 @@ services:
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./data/fdroid/repo:/data/fdroid/repo:ro
+      - ./data/public/flatpak/repo:/data/public/flatpak/repo:ro
+      - ./data/public/altstore:/data/public/altstore:ro
+      - ./data/public/uploads:/data/public/uploads:ro
     networks:
       - storefront_net
 

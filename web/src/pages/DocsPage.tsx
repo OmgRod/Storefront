@@ -1,11 +1,12 @@
 import { ArrowLeft, BookOpen, Terminal, Upload, Key, Smartphone, Monitor } from 'lucide-react';
+import { Footer } from '../components/Footer';
 
 export default function DocsPage() {
   const origin = window.location.origin;
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      <div className="mx-auto max-w-4xl px-5 py-8">
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
+      <div className="mx-auto max-w-4xl px-5 py-8 flex-1 w-full">
         <header className="flex items-center justify-between border-b border-zinc-800/80 pb-5 mb-8">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400">
@@ -182,6 +183,7 @@ export default function DocsPage() {
           </section>
         </div>
       </div>
+      <Footer />
     </div>
   );
 }

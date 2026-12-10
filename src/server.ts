@@ -132,6 +132,10 @@ async function main() {
     return reply.sendFile('index.html');
   });
 
+  fastify.get('/admin/*', async (_request, reply) => {
+    return reply.sendFile('index.html');
+  });
+
   fastify.get('/docs', async (_request, reply) => {
     return reply.sendFile('index.html');
   });

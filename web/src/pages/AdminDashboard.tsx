@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { OverviewTab } from '../components/admin/OverviewTab';
 import { NewsTab } from '../components/admin/NewsTab';
+import { AdminSidebar } from '../components/AdminSidebar';
 import LoginPage from './LoginPage';
 
 type Tab = 'overview' | 'apps' | 'releases' | 'news' | 'keys' | 'settings';
@@ -221,6 +222,7 @@ export default function AdminDashboard() {
   const [cfgHeader, setCfgHeader] = useState('');
   const [cfgTint, setCfgTint] = useState('');
   const [cfgAltId, setCfgAltId] = useState('');
+  const [cfgSocials, setCfgSocials] = useState<Array<{ label: string; url: string; icon?: 'github' | 'twitter' | 'discord' | 'telegram' | 'web' }>>([]);
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -266,6 +268,7 @@ export default function AdminDashboard() {
       setCfgHeader(cfg.config.storeHeaderUrl || '');
       setCfgTint(cfg.config.tintColor || '');
       setCfgAltId(cfg.config.altstoreIdentifier || '');
+      setCfgSocials(cfg.config.socials || []);
     }
   };
 
@@ -544,74 +547,16 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col md:flex-row">
-      {/* Sidebar Navigation */}
-      <aside className="w-full md:w-64 bg-zinc-900/50 border-b md:border-b-0 md:border-r border-zinc-800/80 p-5 flex flex-col justify-between shrink-0">
-        <div>
-          <div className="flex items-center gap-2.5 px-2 py-3 mb-6 border-b border-zinc-800/80">
-            <div className="h-8 w-8 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 font-bold text-xs tracking-wider">
-              SF
-            </div>
-            <div>
-              <h1 className="text-sm font-semibold tracking-tight text-zinc-100">Storefront Admin</h1>
-              <p className="text-[11px] text-zinc-400">Management Panel</p>
-            </div>
-          </div>
-
-          <nav className="space-y-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setTab(item.id)}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-medium transition cursor-pointer ${
-                    active
-                      ? 'bg-indigo-600/15 border border-indigo-500/30 text-white font-semibold'
-                      : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'
-                  }`}
-                >
-                  <Icon className={`h-4 w-4 ${active ? 'text-indigo-400' : 'text-zinc-500'}`} />
-                  {item.label}
-                  {item.id === 'apps' && apps.length > 0 && (
-                    <span className="ml-auto rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400">
-                      {apps.length}
-                    </span>
-                  )}
-                  {item.id === 'releases' && releases.length > 0 && (
-                    <span className="ml-auto rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400">
-                      {releases.length}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="pt-6 mt-6 border-t border-zinc-800/80 space-y-2">
-          <a
-            href="/"
-            target="_blank"
-            rel="noreferrer"
-            className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-zinc-800 bg-zinc-900/80 text-xs font-medium text-zinc-300 hover:bg-zinc-800 transition"
-          >
-            <span className="flex items-center gap-2">
-              <ExternalLink className="h-3.5 w-3.5 text-zinc-400" /> Public Store
-            </span>
-            <span className="text-[10px] text-zinc-500">Live</span>
-          </a>
-          <button
-            onClick={async () => {
-              await fetch('/api/auth/logout', { method: 'POST' });
-              setIsAuthenticated(false);
-            }}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl border border-zinc-800 bg-zinc-900/40 text-xs font-medium text-red-400 hover:bg-red-500/10 hover:border-red-500/30 transition cursor-pointer"
-          >
-            <LogOut className="h-3.5 w-3.5" /> Logout
-          </button>
-        </div>
-      </aside>
+      <AdminSidebar
+        currentTab={tab}
+        onSelectTab={setTab}
+        appCount={apps.length}
+        releaseCount={releases.length}
+        onLogout={async () => {
+          await fetch('/api/auth/logout', { method: 'POST' });
+          setIsAuthenticated(false);
+        }}
+      />
 
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 p-6 lg:p-10 overflow-y-auto">
@@ -643,12 +588,6 @@ export default function AdminDashboard() {
                 ? 'Generate and manage scoped API tokens for GitHub Actions / CI workflows.'
                 : 'Configure global store settings, metadata, and service integrations.'}
             </p>
-          </div>
-          <div className="hidden sm:flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-xs font-medium text-emerald-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-              Admin Session Active
-            </span>
           </div>
         </header>
 
@@ -1787,6 +1726,7 @@ export default function AdminDashboard() {
                       storeHeaderUrl: cfgHeader,
                       tintColor: cfgTint,
                       altstoreIdentifier: cfgAltId,
+                      socials: cfgSocials,
                     }),
                   });
                   notify(res.ok ? 'Store settings saved' : 'Failed to save settings');
@@ -1905,6 +1845,69 @@ export default function AdminDashboard() {
                     onChange={(e) => setCfgTint(e.target.value)}
                     className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
                   />
+                </div>
+                <div className="sm:col-span-2 border-t border-zinc-800 pt-4 mt-2">
+                  <div className="flex items-center justify-between mb-3">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">Footer Social Links</h4>
+                    <button
+                      type="button"
+                      onClick={() => setCfgSocials([...cfgSocials, { label: '', url: '', icon: 'web' }])}
+                      className="rounded-lg bg-zinc-800 px-3 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700 cursor-pointer"
+                    >
+                      + Add Social Link
+                    </button>
+                  </div>
+                  <div className="space-y-3">
+                    {cfgSocials.map((s, idx) => (
+                      <div key={idx} className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
+                        <input
+                          placeholder="Label (e.g. GitHub)"
+                          value={s.label}
+                          onChange={(e) => {
+                            const updated = [...cfgSocials];
+                            updated[idx].label = e.target.value;
+                            setCfgSocials(updated);
+                          }}
+                          className="w-32 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          placeholder="URL (https://...)"
+                          value={s.url}
+                          onChange={(e) => {
+                            const updated = [...cfgSocials];
+                            updated[idx].url = e.target.value;
+                            setCfgSocials(updated);
+                          }}
+                          className="flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs"
+                        />
+                        <select
+                          value={s.icon || 'web'}
+                          onChange={(e) => {
+                            const updated = [...cfgSocials];
+                            updated[idx].icon = e.target.value as any;
+                            setCfgSocials(updated);
+                          }}
+                          className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs"
+                        >
+                          <option value="web">Globe</option>
+                          <option value="github">GitHub</option>
+                          <option value="twitter">Twitter</option>
+                          <option value="discord">Discord</option>
+                          <option value="telegram">Telegram</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => setCfgSocials(cfgSocials.filter((_, i) => i !== idx))}
+                          className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-rose-400 cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                    {cfgSocials.length === 0 && (
+                      <p className="text-xs text-zinc-500 italic">No custom social links configured.</p>
+                    )}
+                  </div>
                 </div>
                 <div className="sm:col-span-2">
                   <button

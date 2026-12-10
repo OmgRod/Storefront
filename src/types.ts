@@ -103,6 +103,12 @@ export interface AppDefinition {
   linux?: LinuxAppConfig;
 }
 
+export interface SocialLink {
+  label: string;
+  url: string;
+  icon?: 'github' | 'twitter' | 'discord' | 'telegram' | 'web';
+}
+
 export interface StoreConfig {
   baseUrl: string;
   storeName: string;
@@ -112,6 +118,7 @@ export interface StoreConfig {
   storeHeaderUrl?: string;
   tintColor?: string;
   altstoreIdentifier: string;
+  socials?: SocialLink[];
   apps: AppDefinition[];
 }
 
