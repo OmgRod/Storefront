@@ -16,8 +16,12 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
     {
       config: {
         rateLimit: {
-          max: 5,
-          timeWindow: '1 minute',
+          max: 3,
+          timeWindow: '15 minutes',
+          keyGenerator: (request) => {
+            const body = request.body as { username?: string } | undefined;
+            return `${request.ip}-${body?.username || 'anonymous'}`;
+          },
         },
       },
     },

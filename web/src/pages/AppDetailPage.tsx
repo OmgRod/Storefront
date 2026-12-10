@@ -7,7 +7,10 @@ import {
   ExternalLink,
   Package,
   Smartphone,
+  Play,
+  X,
 } from 'lucide-react';
+import { isYouTubeUrl, renderYoutubeEmbeds, parseYouTubeTrailers } from '../utils/youtube';
 
 interface ReleaseItem {
   id: number;
@@ -64,6 +67,7 @@ interface AppDetailData {
     iconUrl: string;
     tintColor: string;
     screenshotUrls: string[];
+    youtubeTrailers: string[];
     ios: { bundleIdentifier: string } | null;
     android: {
       packageName: string;
@@ -110,7 +114,7 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
 function MarkdownNotes({ content }: { content: string }) {
   const lines = content.replace(/\r\n/g, '\n').split('\n');
   return (
-    <div className="mt-3 space-y-1.5 text-sm text-zinc-300 border-t border-zinc-800/70 pt-3">
+    <div className="space-y-1.5 text-sm text-zinc-300">
       {lines.map((line, idx) => {
         const trimmed = line.trim();
         if (!trimmed) return <div key={idx} className="h-1" />;
@@ -133,6 +137,50 @@ function MarkdownNotes({ content }: { content: string }) {
         }
         return <p key={idx}>{renderInlineMarkdown(trimmed)}</p>;
       })}
+    </div>
+  );
+}
+
+function TruncatedDescription({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const lines = text.replace(/\r\n/g, '\n').split('\n').filter(Boolean);
+  const isLong = text.length > 250 || lines.length > 3;
+
+  return (
+    <div className="border-t border-zinc-800/80 pt-5 mt-5">
+      <div className={`text-sm text-zinc-300 leading-relaxed transition-all ${!expanded && isLong ? 'line-clamp-3 overflow-hidden max-h-[4.5rem]' : ''}`}>
+        <MarkdownNotes content={text} />
+      </div>
+      {isLong && (
+        <button
+          onClick={() => setExpanded(!expanded)}
+          className="mt-2 text-xs font-semibold text-indigo-400 hover:text-indigo-300 cursor-pointer inline-flex items-center gap-1"
+        >
+          {expanded ? 'View less...' : 'View more...'}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function TruncatedNotes({ content }: { content: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const lines = content.replace(/\r\n/g, '\n').split('\n').filter(Boolean);
+  const isLong = lines.length > 3 || content.length > 200;
+
+  return (
+    <div className="mt-3 border-t border-zinc-800/70 pt-3">
+      <div className={`transition-all ${!expanded && isLong ? 'line-clamp-3 overflow-hidden max-h-[4.5rem]' : ''}`}>
+        <MarkdownNotes content={content} />
+      </div>
+      {isLong && (
+        <button
+          onClick={() => setExpanded(!expanded)}
+          className="mt-2 text-xs font-semibold text-indigo-400 hover:text-indigo-300 cursor-pointer inline-flex items-center gap-1"
+        >
+          {expanded ? 'View less...' : 'View more...'}
+        </button>
+      )}
     </div>
   );
 }
@@ -165,6 +213,7 @@ export default function AppDetailPage({ slug }: { slug: string }) {
   const [error, setError] = useState<string | null>(null);
   const [platformFilter, setPlatformFilter] = useState<string>('all');
   const [copied, setCopied] = useState<string | null>(null);
+  const [activeScreenshot, setActiveScreenshot] = useState<string | null>(null);
 
   useEffect(() => {
     fetch(`/api/public/apps/${encodeURIComponent(slug)}`)
@@ -215,6 +264,43 @@ export default function AppDetailPage({ slug }: { slug: string }) {
   const filteredReleases =
     platformFilter === 'all' ? releases : releases.filter((r) => r.platform === platformFilter);
 
+  const trailers = parseYouTubeTrailers(app.youtubeTrailers || []);
+
+  // Group filtered releases by version
+  const releaseGroups = Object.values(
+    filteredReleases.reduce<
+      Record<
+        string,
+        {
+          version: string;
+          title: string;
+          description: string;
+          created_at: string;
+          items: ReleaseItem[];
+        }
+      >
+    >((acc, r) => {
+      const key = r.version;
+      if (!acc[key]) {
+        acc[key] = {
+          version: r.version,
+          title: r.title || `v${r.version}`,
+          description: r.description || '',
+          created_at: r.created_at,
+          items: [],
+        };
+      }
+      acc[key].items.push(r);
+      if (!acc[key].description && r.description) {
+        acc[key].description = r.description;
+      }
+      if (new Date(r.created_at) > new Date(acc[key].created_at)) {
+        acc[key].created_at = r.created_at;
+      }
+      return acc;
+    }, {})
+  );
+
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
       <div className="mx-auto max-w-5xl px-5 py-8">
@@ -234,13 +320,13 @@ export default function AppDetailPage({ slug }: { slug: string }) {
         </div>
 
         {/* App Header */}
-        <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 mb-8">
+        <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 mb-8 shadow-xl">
           <div className="flex flex-col sm:flex-row sm:items-center gap-5">
             {app.iconUrl ? (
               <img
                 src={app.iconUrl}
                 alt={app.name}
-                className="h-20 w-20 rounded-2xl border border-zinc-800 bg-zinc-950 object-cover shrink-0"
+                className="h-20 w-20 rounded-2xl border border-zinc-800 bg-zinc-950 object-cover shrink-0 shadow-md"
               />
             ) : (
               <div className="flex h-20 w-20 items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-950 text-zinc-500 shrink-0">
@@ -254,11 +340,7 @@ export default function AppDetailPage({ slug }: { slug: string }) {
             </div>
           </div>
 
-          {app.description && (
-            <p className="mt-5 whitespace-pre-line text-sm text-zinc-300 leading-relaxed border-t border-zinc-800/80 pt-5">
-              {app.description}
-            </p>
-          )}
+          {app.description && <TruncatedDescription text={app.description} />}
 
           {/* Metadata pills */}
           <div className="mt-5 flex flex-wrap gap-2 text-xs">
@@ -290,26 +372,57 @@ export default function AppDetailPage({ slug }: { slug: string }) {
           </div>
         </section>
 
-        {/* Screenshots */}
-        {app.screenshotUrls.length > 0 && (
-          <section className="mb-8">
-            <h2 className="text-base font-semibold mb-3">Screenshots</h2>
-            <div className="flex gap-3 overflow-x-auto pb-2">
-              {app.screenshotUrls.map((url, idx) => (
-                <img
-                  key={idx}
-                  src={url}
-                  alt={`${app.name} screenshot ${idx + 1}`}
-                  className="h-64 rounded-xl border border-zinc-800 bg-zinc-900 object-cover shrink-0"
-                />
-              ))}
-            </div>
+        {/* YouTube Trailers & Screenshots Media Showcase */}
+        {(trailers.length > 0 || app.screenshotUrls.length > 0) && (
+          <section className="mb-8 space-y-6">
+            {trailers.length > 0 && (
+              <div>
+                <h2 className="text-base font-semibold mb-3 flex items-center gap-2">
+                  <Play className="h-4 w-4 text-rose-500 fill-rose-500" /> Trailers &amp; Videos
+                </h2>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {trailers.map((tr, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-2xl border border-zinc-800 bg-zinc-900/80 overflow-hidden aspect-video shadow-xl"
+                    >
+                      <iframe
+                        className="w-full h-full"
+                        src={tr.embedUrl}
+                        title={`${app.name} trailer ${idx + 1}`}
+                        frameBorder="0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                        loading="lazy"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {app.screenshotUrls.length > 0 && (
+              <div>
+                <h2 className="text-base font-semibold mb-3">Screenshots (Click to expand)</h2>
+                <div className="flex gap-4 overflow-x-auto pb-3 pt-1 scrollbar-thin">
+                  {app.screenshotUrls.map((url, idx) => (
+                    <img
+                      key={idx}
+                      src={url}
+                      alt={`${app.name} screenshot ${idx + 1}`}
+                      onClick={() => setActiveScreenshot(url)}
+                      className="h-72 rounded-2xl border border-zinc-800/80 bg-zinc-900 object-cover shrink-0 shadow-lg hover:border-indigo-500/50 hover:scale-[1.01] transition-all cursor-pointer"
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
         )}
 
         {/* Package Manager Quick Install */}
         {(app.windows || app.macos || app.linux) && (
-          <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5 mb-8 space-y-3">
+          <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5 mb-8 space-y-3 shadow-xl">
             <h2 className="text-base font-semibold">Package Manager Install</h2>
             {app.windows && (
               <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2">
@@ -393,7 +506,7 @@ export default function AppDetailPage({ slug }: { slug: string }) {
 
         {/* Linux Formats */}
         {app.linux && Object.values(app.linux.formats).some((f) => f && f.status === 'ready') && (
-          <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5 mb-8">
+          <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5 mb-8 shadow-xl">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
               <h2 className="text-base font-semibold">Linux Downloads</h2>
               <span className="text-xs text-zinc-500">
@@ -417,7 +530,7 @@ export default function AppDetailPage({ slug }: { slug: string }) {
                       </div>
                       <p className="mt-1 text-xs text-zinc-400">{info.hint}</p>
                       <p className="mt-1 text-[11px] text-zinc-500 break-all">
-                        {build.fileName} · {formatBytes(build.fileSize)}
+                        {build.fileName} &bull; {formatBytes(build.fileSize)}
                       </p>
                     </div>
                     <a
@@ -444,12 +557,12 @@ export default function AppDetailPage({ slug }: { slug: string }) {
           </section>
         )}
 
-        {/* All Releases */}
+        {/* All Releases Grouped by Version */}
         <section>
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <h2 className="text-lg font-semibold flex items-center gap-2">
               <Package className="h-4 w-4 text-indigo-400" />
-              All Releases ({filteredReleases.length})
+              Releases ({releaseGroups.length} versions)
             </h2>
             <div className="flex flex-wrap gap-1.5">
               {['all', 'ios', 'android', 'windows', 'macos', 'linux'].map((p) => (
@@ -462,59 +575,62 @@ export default function AppDetailPage({ slug }: { slug: string }) {
                       : 'border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
-                  {p === 'all' ? 'All' : PLATFORM_LABELS[p]}
+                  {p === 'all' ? 'All Platforms' : PLATFORM_LABELS[p]}
                 </button>
               ))}
             </div>
           </div>
 
-          {filteredReleases.length === 0 ? (
+          {releaseGroups.length === 0 ? (
             <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-8 text-center text-sm text-zinc-400">
               No releases found for this filter.
             </div>
           ) : (
-            <div className="space-y-3">
-              {filteredReleases.map((rel) => (
+            <div className="space-y-4">
+              {releaseGroups.map((group) => (
                 <div
-                  key={rel.id}
-                  className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5"
+                  key={group.version}
+                  className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5 shadow-xl space-y-4"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-                            PLATFORM_COLORS[rel.platform] || 'border-zinc-700 bg-zinc-800 text-zinc-300'
-                          }`}
-                        >
-                          {PLATFORM_LABELS[rel.platform] || rel.platform}
-                        </span>
-                        <span className="font-semibold text-zinc-100">
-                          {rel.title || `v${rel.version}`}
-                        </span>
-                        <span className="text-xs text-zinc-400">v{rel.version}</span>
-                        {rel.version_code !== null && (
-                          <span className="text-xs text-zinc-500">(code {rel.version_code})</span>
-                        )}
-                      </div>
-                      <p className="mt-1 text-xs text-zinc-400">
-                        {new Date(rel.created_at).toLocaleString()} &bull; {rel.file_name} &bull;{' '}
-                        {formatBytes(rel.file_size)}
-                      </p>
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 pb-3">
+                    <div className="flex items-center gap-2.5">
+                      <span className="rounded-full bg-indigo-500/20 border border-indigo-500/40 px-3 py-0.5 text-xs font-semibold text-indigo-300">
+                        {group.title}
+                      </span>
+                      <span className="text-xs text-zinc-400">v{group.version}</span>
                     </div>
-
-                    <a
-                      href={`/api/public/releases/${rel.id}/download`}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-indigo-500 transition shrink-0"
-                    >
-                      <Download className="h-3.5 w-3.5" /> Download
-                    </a>
+                    <span className="text-xs text-zinc-500">
+                      {new Date(group.created_at).toLocaleString()}
+                    </span>
                   </div>
 
-                  {rel.description && <MarkdownNotes content={rel.description} />}
+                  {group.description && <TruncatedNotes content={group.description} />}
 
-                  <div className="mt-3 text-[11px] text-zinc-500 break-all">
-                    SHA-256: <code>{rel.sha256}</code>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 pt-2">
+                    {group.items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3"
+                      >
+                        <div className="min-w-0">
+                          <span
+                            className={`inline-block rounded border px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                              PLATFORM_COLORS[item.platform] || 'border-zinc-700 bg-zinc-800 text-zinc-300'
+                            }`}
+                          >
+                            {PLATFORM_LABELS[item.platform] || item.platform}
+                          </span>
+                          <p className="mt-1 text-xs font-mono text-zinc-300 truncate">{item.file_name}</p>
+                          <p className="text-[11px] text-zinc-500">{formatBytes(item.file_size)}</p>
+                        </div>
+                        <a
+                          href={`/api/public/releases/${item.id}/download`}
+                          className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 transition"
+                        >
+                          <Download className="h-3 w-3" /> Get
+                        </a>
+                      </div>
+                    ))}
                   </div>
                 </div>
               ))}
@@ -522,6 +638,31 @@ export default function AppDetailPage({ slug }: { slug: string }) {
           )}
         </section>
       </div>
+
+      {/* Screenshot Lightbox Modal */}
+      {activeScreenshot && (
+        <div
+          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 backdrop-blur-md cursor-pointer"
+          onClick={() => setActiveScreenshot(null)}
+        >
+          <div
+            className="relative max-w-6xl max-h-[92vh] overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 p-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              onClick={() => setActiveScreenshot(null)}
+              className="absolute top-4 right-4 z-10 rounded-full bg-zinc-900/80 border border-zinc-700 p-2 text-zinc-300 hover:text-white hover:bg-zinc-800 cursor-pointer shadow-lg transition"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <img
+              src={activeScreenshot}
+              alt="Enlarged screenshot detail"
+              className="max-h-[85vh] max-w-full rounded-xl object-contain mx-auto"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

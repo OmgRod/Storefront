@@ -35,15 +35,15 @@ export interface LinuxAppConfig {
   packageName?: string;
   arch?: string;
   flatpakId?: string;
-  flatpakRuntime?: string;
-  flatpakRuntimeVersion?: string;
-  flatpakSdk?: string;
-  flatpakBranch?: string;
   executable?: string;
   summary?: string;
   debDepends?: string;
   categories?: string[];
   finishArgs?: string[];
+  flatpakRuntime?: string;
+  flatpakRuntimeVersion?: string;
+  flatpakSdk?: string;
+  flatpakBranch?: string;
 }
 
 /** The on-disk formats Storefront understands for Linux payloads. */
@@ -95,6 +95,7 @@ export interface AppDefinition {
   iconUrl: string;
   tintColor?: string;
   screenshotUrls?: string[];
+  youtubeTrailers?: string[];
   ios?: IosAppConfig;
   android?: AndroidAppConfig;
   windows?: WindowsAppConfig;

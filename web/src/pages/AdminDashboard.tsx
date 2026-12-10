@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  CheckCircle2,
-  AlertTriangle,
   RefreshCw,
   Upload,
   Key,
@@ -15,11 +13,13 @@ import {
   Pencil,
   Settings,
   Newspaper,
+  Gamepad2,
 } from 'lucide-react';
 import { OverviewTab } from '../components/admin/OverviewTab';
 import { NewsTab } from '../components/admin/NewsTab';
+import LoginPage from './LoginPage';
 
-type Tab = 'overview' | 'apps' | 'publish' | 'releases' | 'news' | 'keys' | 'settings';
+type Tab = 'overview' | 'apps' | 'releases' | 'news' | 'keys' | 'settings';
 
 interface AdminStatus {
   config: { appCount: number; lastLoadedAt: string | null };
@@ -42,6 +42,7 @@ interface AppItem {
   iconUrl: string;
   tintColor?: string;
   screenshotUrls?: string[];
+  youtubeTrailers?: string[];
   ios?: { enabled: boolean; bundleIdentifier: string };
   android?: {
     enabled: boolean;
@@ -103,6 +104,7 @@ function formatBytes(bytes: string | number) {
 
 export default function AdminDashboard() {
   const [tab, setTab] = useState<Tab>('overview');
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [status, setStatus] = useState<AdminStatus | null>(null);
   const [apps, setApps] = useState<AppItem[]>([]);
@@ -146,6 +148,7 @@ export default function AdminDashboard() {
   const [appSubtitle, setAppSubtitle] = useState('');
   const [appDesc, setAppDesc] = useState('');
   const [appScreenshots, setAppScreenshots] = useState('');
+  const [appYoutubeTrailers, setAppYoutubeTrailers] = useState('');
   const [iosBundle, setIosBundle] = useState('');
   const [androidPkg, setAndroidPkg] = useState('');
   const [androidCats, setAndroidCats] = useState('');
@@ -177,15 +180,11 @@ export default function AdminDashboard() {
     title: string;
     description: string;
   } | null>(null);
-  const [replaceArtifacts, setReplaceArtifacts] = useState<
-    Record<number, { externalUrl: string; file: File | null }>
-  >({});
   const [relVersion, setRelVersion] = useState('');
   const [relVersionCode, setRelVersionCode] = useState('');
   const [relTitle, setRelTitle] = useState('');
   const [relMinOs, setRelMinOs] = useState('');
   const [relDesc, setRelDesc] = useState('');
-  const [relFile, setRelFile] = useState<File | null>(null);
   const [uploadingRel, setUploadingRel] = useState(false);
   const [pushingItchItem, setPushingItchItem] = useState<ReleaseItem | null>(null);
   const [itchTargetInput, setItchTargetInput] = useState('');
@@ -229,9 +228,15 @@ export default function AdminDashboard() {
   };
 
   const loadAll = async () => {
-    const authRes = await fetch('/api/auth/me');
-    if (!authRes.ok) {
-      window.location.href = '/';
+    try {
+      const authRes = await fetch('/api/auth/me');
+      if (!authRes.ok) {
+        setIsAuthenticated(false);
+        return;
+      }
+      setIsAuthenticated(true);
+    } catch {
+      setIsAuthenticated(false);
       return;
     }
 
@@ -291,6 +296,7 @@ export default function AdminDashboard() {
         subtitle: appSubtitle,
         description: appDesc,
         screenshotUrls: appScreenshots.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean),
+        youtubeTrailers: appYoutubeTrailers.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean),
         iosEnabled: Boolean(iosBundle.trim()),
         iosBundleId: iosBundle.trim(),
         androidEnabled: Boolean(androidPkg.trim()),
@@ -331,6 +337,7 @@ export default function AdminDashboard() {
     setAppSubtitle('');
     setAppDesc('');
     setAppScreenshots('');
+    setAppYoutubeTrailers('');
     setIosBundle('');
     setAndroidPkg('');
     setAndroidCats('');
@@ -360,6 +367,7 @@ export default function AdminDashboard() {
     setAppSubtitle(a.subtitle || '');
     setAppDesc(a.description || '');
     setAppScreenshots((a.screenshotUrls || []).join('\n'));
+    setAppYoutubeTrailers((a.youtubeTrailers || []).join('\n'));
     setIosBundle(a.ios?.bundleIdentifier || '');
     setAndroidPkg(a.android?.packageName || '');
     setAndroidCats((a.android?.categories || []).join(', '));
@@ -516,57 +524,133 @@ export default function AdminDashboard() {
   const navItems: Array<{ id: Tab; label: string; icon: typeof LayoutGrid }> = [
     { id: 'overview', label: 'Overview', icon: LayoutGrid },
     { id: 'apps', label: 'Apps', icon: Package },
-    { id: 'publish', label: 'Publish Release', icon: Rocket },
-    { id: 'releases', label: 'Releases', icon: RefreshCw },
+    { id: 'releases', label: 'Releases & Publish', icon: Rocket },
     { id: 'news', label: 'News', icon: Newspaper },
     { id: 'keys', label: 'API Keys', icon: Key },
     { id: 'settings', label: 'Store Settings', icon: Settings },
   ];
 
+  if (isAuthenticated === null) {
+    return (
+      <div className="min-h-screen bg-zinc-950 flex items-center justify-center text-zinc-400">
+        <div className="animate-pulse">Loading...</div>
+      </div>
+    );
+  }
+
+  if (isAuthenticated === false) {
+    return <LoginPage />;
+  }
+
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      <div className="mx-auto max-w-5xl px-5 py-6">
-        <header className="flex items-center justify-between border-b border-zinc-800/80 pb-4">
-          <h1 className="text-lg font-semibold tracking-tight">Storefront Admin</h1>
-          <div className="flex items-center gap-2">
-            <a
-              href="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
-            >
-              Public Store <ExternalLink className="h-3 w-3" />
-            </a>
-            <button
-              onClick={async () => {
-                await fetch('/api/auth/logout', { method: 'POST' });
-                window.location.href = '/';
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 cursor-pointer"
-            >
-              <LogOut className="h-3 w-3" /> Logout
-            </button>
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col md:flex-row">
+      {/* Sidebar Navigation */}
+      <aside className="w-full md:w-64 bg-zinc-900/50 border-b md:border-b-0 md:border-r border-zinc-800/80 p-5 flex flex-col justify-between shrink-0">
+        <div>
+          <div className="flex items-center gap-2.5 px-2 py-3 mb-6 border-b border-zinc-800/80">
+            <div className="h-8 w-8 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 font-bold text-xs tracking-wider">
+              SF
+            </div>
+            <div>
+              <h1 className="text-sm font-semibold tracking-tight text-zinc-100">Storefront Admin</h1>
+              <p className="text-[11px] text-zinc-400">Management Panel</p>
+            </div>
+          </div>
+
+          <nav className="space-y-1">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setTab(item.id)}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-medium transition cursor-pointer ${
+                    active
+                      ? 'bg-indigo-600/15 border border-indigo-500/30 text-white font-semibold'
+                      : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'
+                  }`}
+                >
+                  <Icon className={`h-4 w-4 ${active ? 'text-indigo-400' : 'text-zinc-500'}`} />
+                  {item.label}
+                  {item.id === 'apps' && apps.length > 0 && (
+                    <span className="ml-auto rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400">
+                      {apps.length}
+                    </span>
+                  )}
+                  {item.id === 'releases' && releases.length > 0 && (
+                    <span className="ml-auto rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400">
+                      {releases.length}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="pt-6 mt-6 border-t border-zinc-800/80 space-y-2">
+          <a
+            href="/"
+            target="_blank"
+            rel="noreferrer"
+            className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-zinc-800 bg-zinc-900/80 text-xs font-medium text-zinc-300 hover:bg-zinc-800 transition"
+          >
+            <span className="flex items-center gap-2">
+              <ExternalLink className="h-3.5 w-3.5 text-zinc-400" /> Public Store
+            </span>
+            <span className="text-[10px] text-zinc-500">Live</span>
+          </a>
+          <button
+            onClick={async () => {
+              await fetch('/api/auth/logout', { method: 'POST' });
+              setIsAuthenticated(false);
+            }}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl border border-zinc-800 bg-zinc-900/40 text-xs font-medium text-red-400 hover:bg-red-500/10 hover:border-red-500/30 transition cursor-pointer"
+          >
+            <LogOut className="h-3.5 w-3.5" /> Logout
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <main className="flex-1 min-w-0 p-6 lg:p-10 overflow-y-auto">
+        <header className="mb-8 flex items-center justify-between border-b border-zinc-800/80 pb-4">
+          <div>
+            <h2 className="text-xl font-bold tracking-tight capitalize text-zinc-100">
+              {tab === 'overview'
+                ? 'System Overview'
+                : tab === 'apps'
+                ? 'App Management'
+                : tab === 'releases'
+                ? 'Releases & Publishing'
+                : tab === 'news'
+                ? 'News & Announcements'
+                : tab === 'keys'
+                ? 'API Keys & CI Access'
+                : 'Store Settings'}
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              {tab === 'overview'
+                ? 'Monitor sync status, cron scheduler, and repositories health.'
+                : tab === 'apps'
+                ? 'Register and configure application metadata, platform support, and YouTube trailers.'
+                : tab === 'releases'
+                ? 'Upload, publish, manage versioned artifacts, and push to itch.io via Butler.'
+                : tab === 'news'
+                ? 'Publish announcements and push updates to AltStore and web store.'
+                : tab === 'keys'
+                ? 'Generate and manage scoped API tokens for GitHub Actions / CI workflows.'
+                : 'Configure global store settings, metadata, and service integrations.'}
+            </p>
+          </div>
+          <div className="hidden sm:flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-xs font-medium text-emerald-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              Admin Session Active
+            </span>
           </div>
         </header>
-
-        <nav className="mt-4 mb-7 flex gap-1 overflow-x-auto border-b border-zinc-800/80">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap transition cursor-pointer ${
-                  active
-                    ? 'border-indigo-500 text-white'
-                    : 'border-transparent text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
 
         {tab === 'overview' && (
           <OverviewTab status={status} notify={notify} loadAll={loadAll} />
@@ -574,313 +658,354 @@ export default function AdminDashboard() {
 
         {tab === 'apps' && (
           <div className="space-y-6">
-            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
-              <h2 className="mb-4 text-base font-semibold">Add / Edit App</h2>
-              <form onSubmit={handleSaveApp} className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 shadow-xl">
+              <div className="flex items-center justify-between mb-5 border-b border-zinc-800/80 pb-3">
+                <h3 className="text-sm font-semibold text-zinc-100">
+                  {appSlug ? `Edit App: ${appSlug}` : 'Register New App'}
+                </h3>
+                {appSlug && (
+                  <button
+                    type="button"
+                    onClick={resetAppForm}
+                    className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1 text-xs text-zinc-300 hover:bg-zinc-700 cursor-pointer"
+                  >
+                    Cancel Editing
+                  </button>
+                )}
+              </div>
+              <form onSubmit={handleSaveApp} className="space-y-6">
                 <div>
-                  <label className="mb-1 block text-xs text-zinc-400">Slug (canonical ID)</label>
-                  <input
-                    required
-                    value={appSlug}
-                    onChange={(e) => setAppSlug(e.target.value)}
-                    placeholder="my-app"
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-zinc-400">App Name</label>
-                  <input
-                    required
-                    value={appName}
-                    onChange={(e) => setAppName(e.target.value)}
-                    placeholder="My App"
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-zinc-400">Developer Name</label>
-                  <input
-                    required
-                    value={appDev}
-                    onChange={(e) => setAppDev(e.target.value)}
-                    placeholder="OmgRod"
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-zinc-400">Icon URL</label>
-                  <div className="flex gap-2">
-                    <input
-                      type="url"
-                      value={appIcon}
-                      onChange={(e) => setAppIcon(e.target.value)}
-                      placeholder="https://..."
-                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                    />
-                    <label className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium hover:bg-zinc-700 cursor-pointer shrink-0">
-                      <Upload className="h-3.5 w-3.5" /> Upload
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-400 mb-3">1. Basic Information</h4>
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">Slug (canonical ID) *</label>
                       <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={async (e) => {
-                          const f = e.target.files?.[0];
-                          if (!f) return;
-                          try {
-                            const url = await uploadImage(f);
-                            setAppIcon(url);
-                            notify('Icon uploaded');
-                          } catch (err: unknown) {
-                            notify(err instanceof Error ? err.message : 'Upload failed');
-                          }
-                        }}
+                        required
+                        value={appSlug}
+                        onChange={(e) => setAppSlug(e.target.value)}
+                        placeholder="my-app"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
                       />
-                    </label>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">App Name *</label>
+                      <input
+                        required
+                        value={appName}
+                        onChange={(e) => setAppName(e.target.value)}
+                        placeholder="My App"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">Developer Name *</label>
+                      <input
+                        required
+                        value={appDev}
+                        onChange={(e) => setAppDev(e.target.value)}
+                        placeholder="OmgRod"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">Icon URL</label>
+                      <div className="flex gap-2">
+                        <input
+                          type="url"
+                          value={appIcon}
+                          onChange={(e) => setAppIcon(e.target.value)}
+                          placeholder="https://..."
+                          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                        />
+                        <label className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium hover:bg-zinc-700 cursor-pointer shrink-0">
+                          <Upload className="h-3.5 w-3.5" /> Upload
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const f = e.target.files?.[0];
+                              if (!f) return;
+                              try {
+                                const url = await uploadImage(f);
+                                setAppIcon(url);
+                                notify('Icon uploaded');
+                              } catch (err: unknown) {
+                                notify(err instanceof Error ? err.message : 'Upload failed');
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">Tint Color (hex)</label>
+                      <input
+                        value={appTint}
+                        onChange={(e) => setAppTint(e.target.value)}
+                        placeholder="#4F46E5"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">Subtitle</label>
+                      <input
+                        value={appSubtitle}
+                        onChange={(e) => setAppSubtitle(e.target.value)}
+                        placeholder="Short tagline"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                      />
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs text-zinc-400">Tint Color (hex)</label>
-                  <input
-                    value={appTint}
-                    onChange={(e) => setAppTint(e.target.value)}
-                    placeholder="#4F46E5"
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-zinc-400">Subtitle</label>
-                  <input
-                    value={appSubtitle}
-                    onChange={(e) => setAppSubtitle(e.target.value)}
-                    placeholder="Short tagline"
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs text-zinc-400">Full Description</label>
-                  <textarea
-                    rows={3}
-                    value={appDesc}
-                    onChange={(e) => setAppDesc(e.target.value)}
-                    placeholder="Detailed description for AltStore & F-Droid..."
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <div className="mb-1 flex items-center justify-between">
-                    <label className="text-xs text-zinc-400">Screenshot URLs (one per line)</label>
-                    <label className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium hover:bg-zinc-700 cursor-pointer">
-                      <Upload className="h-3 w-3" /> Upload Screenshot
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={async (e) => {
-                          const f = e.target.files?.[0];
-                          if (!f) return;
-                          try {
-                            const url = await uploadImage(f);
-                            setAppScreenshots((prev) => (prev.trim() ? `${prev.trim()}\n${url}` : url));
-                            notify('Screenshot uploaded');
-                          } catch (err: unknown) {
-                            notify(err instanceof Error ? err.message : 'Upload failed');
-                          }
-                        }}
+
+                <div className="border-t border-zinc-800/80 pt-5">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-400 mb-3">2. Description, Screenshots &amp; YouTube Trailers</h4>
+                  <div className="space-y-4">
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">Full Description</label>
+                      <textarea
+                        rows={3}
+                        value={appDesc}
+                        onChange={(e) => setAppDesc(e.target.value)}
+                        placeholder="Detailed description for AltStore & F-Droid..."
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
                       />
-                    </label>
-                  </div>
-                  <textarea
-                    rows={2}
-                    value={appScreenshots}
-                    onChange={(e) => setAppScreenshots(e.target.value)}
-                    placeholder="https://.../screen1.png"
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-zinc-400">iOS Bundle ID (blank = disabled)</label>
-                  <input
-                    value={iosBundle}
-                    onChange={(e) => setIosBundle(e.target.value)}
-                    placeholder="me.omgrod.myapp"
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-zinc-400">Android Package Name (blank = disabled)</label>
-                  <input
-                    value={androidPkg}
-                    onChange={(e) => setAndroidPkg(e.target.value)}
-                    placeholder="me.omgrod.myapp"
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="sm:col-span-2 grid gap-3 sm:grid-cols-3 rounded-xl border border-zinc-800/80 bg-zinc-950/50 p-3">
-                  <div>
-                    <label className="flex items-center gap-2 text-xs font-medium text-sky-300 mb-1.5">
-                      <input
-                        type="checkbox"
-                        checked={windowsEnabled}
-                        onChange={(e) => setWindowsEnabled(e.target.checked)}
+                    </div>
+                    <div>
+                      <div className="mb-1 flex items-center justify-between">
+                        <label className="text-xs text-zinc-400">Screenshot URLs (one per line)</label>
+                        <label className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium hover:bg-zinc-700 cursor-pointer">
+                          <Upload className="h-3 w-3" /> Upload Screenshot
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const f = e.target.files?.[0];
+                              if (!f) return;
+                              try {
+                                const url = await uploadImage(f);
+                                setAppScreenshots((prev) => (prev.trim() ? `${prev.trim()}\n${url}` : url));
+                                notify('Screenshot uploaded');
+                              } catch (err: unknown) {
+                                notify(err instanceof Error ? err.message : 'Upload failed');
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={appScreenshots}
+                        onChange={(e) => setAppScreenshots(e.target.value)}
+                        placeholder="https://.../screen1.png"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
                       />
-                      Windows (Scoop)
-                    </label>
-                    <input
-                      value={windowsBin}
-                      onChange={(e) => setWindowsBin(e.target.value)}
-                      placeholder="bin (e.g. app.exe)"
-                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="flex items-center gap-2 text-xs font-medium text-purple-300">
-                      <input
-                        type="checkbox"
-                        checked={macosEnabled}
-                        onChange={(e) => setMacosEnabled(e.target.checked)}
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">YouTube Trailers (one URL or video ID per line)</label>
+                      <textarea
+                        rows={2}
+                        value={appYoutubeTrailers}
+                        onChange={(e) => setAppYoutubeTrailers(e.target.value)}
+                        placeholder="https://www.youtube.com/watch?v=... or video ID"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm font-mono text-zinc-200"
                       />
-                      macOS (Homebrew)
-                    </label>
-                    <input
-                      value={macosCaskToken}
-                      onChange={(e) => setMacosCaskToken(e.target.value)}
-                      placeholder="cask token (default: slug)"
-                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
-                    />
-                    <input
-                      value={macosAppName}
-                      onChange={(e) => setMacosAppName(e.target.value)}
-                      placeholder="App.app name"
-                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="flex items-center gap-2 text-xs font-medium text-amber-300">
-                      <input
-                        type="checkbox"
-                        checked={linuxEnabled}
-                        onChange={(e) => setLinuxEnabled(e.target.checked)}
-                      />
-                      Linux (DEB / AppImage / Flatpak)
-                    </label>
-                    <input
-                      value={linuxPackageName}
-                      onChange={(e) => setLinuxPackageName(e.target.value)}
-                      placeholder="pkg name (default: slug)"
-                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
-                    />
-                    <input
-                      value={linuxArch}
-                      onChange={(e) => setLinuxArch(e.target.value)}
-                      placeholder="arch (amd64, arm64, all)"
-                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
-                    />
-                    <input
-                      value={linuxFlatpakId}
-                      onChange={(e) => setLinuxFlatpakId(e.target.value)}
-                      placeholder="Flatpak ID (e.g. com.example.App)"
-                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
-                    />
-                    <input
-                      value={linuxExecutable}
-                      onChange={(e) => setLinuxExecutable(e.target.value)}
-                      placeholder="executable inside ZIP (optional)"
-                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
-                    />
-                    <input
-                      value={linuxSummary}
-                      onChange={(e) => setLinuxSummary(e.target.value)}
-                      placeholder="short summary (optional)"
-                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
-                    />
-                    <input
-                      value={linuxDebDepends}
-                      onChange={(e) => setLinuxDebDepends(e.target.value)}
-                      placeholder="deb Depends (optional)"
-                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
-                    />
-                    <input
-                      value={linuxCategories}
-                      onChange={(e) => setLinuxCategories(e.target.value)}
-                      placeholder="desktop categories (Utility, Game)"
-                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
-                    />
+                      <p className="mt-1 text-[11px] text-zinc-500">Rendered as responsive video embeds on the public app detail page.</p>
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs text-zinc-400">F-Droid Categories</label>
-                  <input
-                    value={androidCats}
-                    onChange={(e) => setAndroidCats(e.target.value)}
-                    placeholder="System, Utilities"
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                  />
+
+                <div className="border-t border-zinc-800/80 pt-5">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-400 mb-3">3. Platform Integration &amp; Config</h4>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">iOS Bundle ID (blank = disabled)</label>
+                      <input
+                        value={iosBundle}
+                        onChange={(e) => setIosBundle(e.target.value)}
+                        placeholder="me.omgrod.myapp"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">Android Package Name (blank = disabled)</label>
+                      <input
+                        value={androidPkg}
+                        onChange={(e) => setAndroidPkg(e.target.value)}
+                        placeholder="me.omgrod.myapp"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">F-Droid Categories</label>
+                      <input
+                        value={androidCats}
+                        onChange={(e) => setAndroidCats(e.target.value)}
+                        placeholder="System, Utilities"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">License</label>
+                      <input
+                        value={androidLicense}
+                        onChange={(e) => setAndroidLicense(e.target.value)}
+                        placeholder="MIT"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-xs text-zinc-400">Source Code URL</label>
+                      <input
+                        type="url"
+                        value={androidSource}
+                        onChange={(e) => setAndroidSource(e.target.value)}
+                        placeholder="https://github.com/..."
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 grid gap-4 sm:grid-cols-3 rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-4">
+                      <div>
+                        <label className="flex items-center gap-2 text-xs font-medium text-sky-300 mb-2">
+                          <input
+                            type="checkbox"
+                            checked={windowsEnabled}
+                            onChange={(e) => setWindowsEnabled(e.target.checked)}
+                          />
+                          Windows (Scoop)
+                        </label>
+                        <input
+                          value={windowsBin}
+                          onChange={(e) => setWindowsBin(e.target.value)}
+                          placeholder="bin (e.g. app.exe)"
+                          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <label className="flex items-center gap-2 text-xs font-medium text-purple-300">
+                          <input
+                            type="checkbox"
+                            checked={macosEnabled}
+                            onChange={(e) => setMacosEnabled(e.target.checked)}
+                          />
+                          macOS (Homebrew)
+                        </label>
+                        <input
+                          value={macosCaskToken}
+                          onChange={(e) => setMacosCaskToken(e.target.value)}
+                          placeholder="cask token (default: slug)"
+                          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          value={macosAppName}
+                          onChange={(e) => setMacosAppName(e.target.value)}
+                          placeholder="App.app name"
+                          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <label className="flex items-center gap-2 text-xs font-medium text-amber-300">
+                          <input
+                            type="checkbox"
+                            checked={linuxEnabled}
+                            onChange={(e) => setLinuxEnabled(e.target.checked)}
+                          />
+                          Linux (DEB / AppImage / Flatpak)
+                        </label>
+                        <input
+                          value={linuxPackageName}
+                          onChange={(e) => setLinuxPackageName(e.target.value)}
+                          placeholder="pkg name (default: slug)"
+                          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          value={linuxArch}
+                          onChange={(e) => setLinuxArch(e.target.value)}
+                          placeholder="arch (amd64, arm64, all)"
+                          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          value={linuxFlatpakId}
+                          onChange={(e) => setLinuxFlatpakId(e.target.value)}
+                          placeholder="Flatpak ID (com.example.App)"
+                          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          value={linuxExecutable}
+                          onChange={(e) => setLinuxExecutable(e.target.value)}
+                          placeholder="executable inside ZIP"
+                          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          value={linuxSummary}
+                          onChange={(e) => setLinuxSummary(e.target.value)}
+                          placeholder="short summary"
+                          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          value={linuxCategories}
+                          onChange={(e) => setLinuxCategories(e.target.value)}
+                          placeholder="categories (Utility, Game)"
+                          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs text-zinc-400">License</label>
-                  <input
-                    value={androidLicense}
-                    onChange={(e) => setAndroidLicense(e.target.value)}
-                    placeholder="MIT"
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs text-zinc-400">Source Code URL</label>
-                  <input
-                    type="url"
-                    value={androidSource}
-                    onChange={(e) => setAndroidSource(e.target.value)}
-                    placeholder="https://github.com/..."
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="sm:col-span-2 flex gap-2">
+
+                <div className="flex gap-3 pt-2">
                   <button
                     type="submit"
-                    className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500 cursor-pointer"
+                    className="rounded-lg bg-indigo-600 px-5 py-2 text-xs font-medium text-white hover:bg-indigo-500 cursor-pointer shadow-lg shadow-indigo-600/20"
                   >
-                    Save App
+                    {appSlug ? 'Update App Definition' : 'Register App'}
                   </button>
                   <button
                     type="button"
                     onClick={resetAppForm}
-                    className="rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-2 text-xs font-medium hover:bg-zinc-700 cursor-pointer"
+                    className="rounded-lg border border-zinc-700 bg-zinc-800 px-5 py-2 text-xs font-medium hover:bg-zinc-700 cursor-pointer"
                   >
-                    Clear
+                    Reset Form
                   </button>
                 </div>
               </form>
             </div>
 
-            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
-              <h2 className="mb-4 text-base font-semibold">Registered Apps</h2>
+            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 shadow-xl">
+              <h3 className="mb-4 text-sm font-semibold text-zinc-100">Registered Apps ({apps.length})</h3>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-zinc-800 text-xs text-zinc-400">
                     <tr>
-                      <th className="py-2 pr-4">Slug</th>
-                      <th className="py-2 pr-4">Name</th>
-                      <th className="py-2 pr-4">iOS</th>
-                      <th className="py-2 pr-4">Android</th>
-                      <th className="py-2">Actions</th>
+                      <th className="py-2.5 pr-4">Slug</th>
+                      <th className="py-2.5 pr-4">Name</th>
+                      <th className="py-2.5 pr-4">iOS</th>
+                      <th className="py-2.5 pr-4">Android</th>
+                      <th className="py-2.5 pr-4">Trailers</th>
+                      <th className="py-2.5">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-800/60">
                     {apps.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="py-4 text-zinc-500">
+                        <td colSpan={6} className="py-4 text-zinc-500">
                           No apps registered yet.
                         </td>
                       </tr>
                     ) : (
                       apps.map((a) => (
                         <tr key={a.slug}>
-                          <td className="py-2.5 pr-4 font-mono text-xs">{a.slug}</td>
-                          <td className="py-2.5 pr-4">{a.name}</td>
-                          <td className="py-2.5 pr-4 text-xs text-zinc-400">{a.ios?.bundleIdentifier || '-'}</td>
-                          <td className="py-2.5 pr-4 text-xs text-zinc-400">{a.android?.packageName || '-'}</td>
-                          <td className="py-2.5 flex gap-2">
+                          <td className="py-3 pr-4 font-mono text-xs text-indigo-300">{a.slug}</td>
+                          <td className="py-3 pr-4 font-medium">{a.name}</td>
+                          <td className="py-3 pr-4 text-xs text-zinc-400">{a.ios?.bundleIdentifier || '-'}</td>
+                          <td className="py-3 pr-4 text-xs text-zinc-400">{a.android?.packageName || '-'}</td>
+                          <td className="py-3 pr-4 text-xs text-zinc-400">
+                            {a.youtubeTrailers?.length ? `${a.youtubeTrailers.length} trailer(s)` : '-'}
+                          </td>
+                          <td className="py-3 flex gap-2">
                             <button
                               onClick={() => editApp(a)}
                               className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs hover:bg-zinc-700 cursor-pointer"
@@ -904,558 +1029,471 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {tab === 'publish' && (
-          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
-            <h2 className="mb-1 text-base font-semibold">Publish Release</h2>
-            <p className="mb-5 text-xs text-zinc-400">Upload an .ipa or .apk directly from your browser.</p>
-            <form onSubmit={handlePublishRelease} className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">App</label>
-                <select
-                  required
-                  value={relApp}
-                  onChange={(e) => setRelApp(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                >
-                  {apps.map((a) => (
-                    <option key={a.slug} value={a.slug}>
-                      {a.name} ({a.slug})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-xs text-zinc-400">Platforms (select one or more)</label>
-                <div className="flex flex-wrap gap-3 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2.5">
-                  {(
-                    [
-                      { id: 'ios', label: 'iOS (.ipa)' },
-                      { id: 'android', label: 'Android (.apk)' },
-                      { id: 'windows', label: 'Windows (Scoop)' },
-                      { id: 'macos', label: 'macOS (Homebrew)' },
-                      { id: 'linux', label: 'Linux (APT)' },
-                    ] as const
-                  ).map((p) => {
-                    const checked = relPlatforms.includes(p.id);
-                    return (
-                      <label
-                        key={p.id}
-                        className="inline-flex items-center gap-1.5 text-xs text-zinc-200 cursor-pointer select-none"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setRelPlatforms((prev) => (prev.includes(p.id) ? prev : [...prev, p.id]));
-                            } else {
-                              setRelPlatforms((prev) => prev.filter((x) => x !== p.id));
-                            }
-                          }}
-                        />
-                        {p.label}
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">Version</label>
-                <input
-                  required
-                  value={relVersion}
-                  onChange={(e) => setRelVersion(e.target.value)}
-                  placeholder="1.4.2"
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">Android versionCode (optional)</label>
-                <input
-                  type="number"
-                  min={0}
-                  value={relVersionCode}
-                  onChange={(e) => setRelVersionCode(e.target.value)}
-                  placeholder="142"
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">Release Title</label>
-                <input
-                  value={relTitle}
-                  onChange={(e) => setRelTitle(e.target.value)}
-                  placeholder="v1.4.2"
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">Min iOS Version (optional)</label>
-                <input
-                  value={relMinOs}
-                  onChange={(e) => setRelMinOs(e.target.value)}
-                  placeholder="16.0"
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs text-zinc-400">Release Notes / Changelog</label>
-                <textarea
-                  rows={3}
-                  value={relDesc}
-                  onChange={(e) => setRelDesc(e.target.value)}
-                  placeholder="What's new in this release..."
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="sm:col-span-2 space-y-3">
-                <label className="block text-xs text-zinc-400">
-                  Artifacts per Selected Platform (provide External URL or File for each)
-                </label>
-                {relPlatforms.map((p) => {
-                  const art = relArtifacts[p] || { externalUrl: '', file: null };
-                  return (
-                    <div key={p} className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 space-y-2">
-                      <div className="text-xs font-semibold uppercase tracking-wide text-indigo-300">{p}</div>
-                      <input
-                        type="url"
-                        value={art.externalUrl}
-                        onChange={(e) =>
-                          setRelArtifacts((prev) => ({
-                            ...prev,
-                            [p]: { ...art, externalUrl: e.target.value },
-                          }))
-                        }
-                        placeholder={`External URL for ${p} (optional if file is selected)`}
-                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs"
-                      />
-                      <input
-                        type="file"
-                        accept=".ipa,.apk,.zip,.exe,.msi,.dmg,.pkg,.deb"
-                        onChange={(e) =>
-                          setRelArtifacts((prev) => ({
-                            ...prev,
-                            [p]: { ...art, file: e.target.files?.[0] ?? null },
-                          }))
-                        }
-                        className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs"
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="sm:col-span-2">
-                <button
-                  disabled={uploadingRel}
-                  type="submit"
-                  className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50 cursor-pointer"
-                >
-                  {uploadingRel ? 'Uploading...' : 'Upload & Publish'}
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-
         {tab === 'releases' && (
-          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
-            <h2 className="mb-4 text-base font-semibold">Recent Releases (Grouped by Version)</h2>
-            {pushingItchItem && (
-              <div className="mb-6 rounded-2xl border border-rose-500/40 bg-zinc-950/95 p-5 space-y-4 shadow-xl">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-sm font-semibold text-rose-300">
-                      Publish {pushingItchItem.app_slug} ({pushingItchItem.platform}) v{pushingItchItem.version} to itch.io
-                    </h3>
-                    <p className="text-xs text-zinc-400">
-                      Upload release artifact directly to itch.io using Butler.
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setPushingItchItem(null)}
-                    className="text-xs text-zinc-400 hover:text-white cursor-pointer"
-                  >
-                    Cancel
-                  </button>
+          <div className="space-y-6">
+            {/* Publish Release Section */}
+            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 shadow-xl">
+              <div className="flex items-center justify-between mb-4 border-b border-zinc-800/80 pb-3">
+                <div className="flex items-center gap-2">
+                  <Rocket className="h-4 w-4 text-indigo-400" />
+                  <h3 className="text-sm font-semibold text-zinc-100">Publish New Release</h3>
                 </div>
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!itchTargetInput.trim()) {
-                      notify('Enter itch.io project target (e.g. username/game)');
-                      return;
-                    }
-                    setPushingItchLoading(true);
-                    notify(`Pushing ${pushingItchItem.app_slug} to itch.io (${itchTargetInput}:${itchChannelInput})...`);
-                    try {
-                      const res = await fetch('/api/admin/butler/push', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                          releaseId: pushingItchItem.id,
-                          target: itchTargetInput.trim(),
-                          channel: itchChannelInput.trim(),
-                        }),
-                      });
-                      const data = await res.json().catch(() => ({}));
-                      if (!res.ok) {
-                        notify(data.error || 'Push failed');
-                      } else {
-                        notify(`Successfully pushed to ${data.target}:${data.channel}!`);
-                        setPushingItchItem(null);
-                      }
-                    } catch {
-                      notify('Failed to connect to server');
-                    } finally {
-                      setPushingItchLoading(false);
-                    }
-                  }}
-                  className="space-y-3"
-                >
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1 block text-xs text-zinc-400">
-                        itch.io Project Target <span className="text-rose-400">*</span>
-                      </label>
-                      <input
-                        required
-                        value={itchTargetInput}
-                        onChange={(e) => setItchTargetInput(e.target.value)}
-                        placeholder="e.g. omgrod/my-game"
-                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-200"
-                      />
-                      <p className="mt-1 text-[11px] text-zinc-500">Format: username/gamename as registered on itch.io</p>
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs text-zinc-400">
-                        Channel <span className="text-rose-400">*</span>
-                      </label>
-                      <input
-                        required
-                        value={itchChannelInput}
-                        onChange={(e) => setItchChannelInput(e.target.value)}
-                        placeholder="e.g. windows, beta, custom-channel"
-                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-200"
-                      />
-                      <div className="mt-1.5 flex flex-wrap gap-1">
-                        {['windows', 'osx', 'linux', 'android', 'beta', 'experimental', 'universal'].map((ch) => (
-                          <button
-                            key={ch}
-                            type="button"
-                            onClick={() => setItchChannelInput(ch)}
-                            className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300 hover:bg-zinc-700 cursor-pointer"
-                          >
-                            {ch}
-                          </button>
-                        ))}
-                      </div>
-                      <p className="mt-1 text-[11px] text-zinc-500">itch.io distribution channel name (custom or preset)</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between pt-2">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!window.confirm(`Unlink ${pushingItchItem.app_slug} from itch.io?`)) return;
-                        const res = await fetch(`/api/admin/apps/${pushingItchItem.app_slug}/itch`, {
-                          method: 'DELETE',
-                        });
-                        if (res.ok) {
-                          notify('App unlinked from itch.io!');
-                          setItchTargetInput('');
-                          loadAll();
-                        } else {
-                          const data = await res.json().catch(() => ({}));
-                          notify(data.error || 'Failed to unlink');
-                        }
-                      }}
-                      className="rounded-lg border border-rose-900/40 bg-rose-950/30 px-3 py-2 text-xs font-medium text-rose-300 hover:bg-rose-900/40 cursor-pointer"
-                    >
-                      Unlink App from itch.io
-                    </button>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setPushingItchItem(null)}
-                        className="rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800 cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={pushingItchLoading}
-                        className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-50 cursor-pointer"
-                      >
-                        {pushingItchLoading ? 'Pushing via Butler...' : 'Upload to itch.io'}
-                      </button>
-                    </div>
-                  </div>
-                </form>
+                <span className="text-xs text-zinc-400">Upload builds (.ipa, .apk, archives)</span>
               </div>
-            )}
-            {editingGroup && (
-              <form
-                onSubmit={handleSaveReleaseGroup}
-                className="mb-6 rounded-xl border border-indigo-500/40 bg-zinc-950/80 p-4 space-y-3"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-indigo-300">
-                    Editing {editingGroup.app_slug} v{editingGroup.version} ({editingGroup.ids.length} platform
-                    {editingGroup.ids.length === 1 ? '' : 's'})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setEditingGroup(null)}
-                    className="text-xs text-zinc-400 hover:text-white cursor-pointer"
+              <form onSubmit={handlePublishRelease} className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Target App</label>
+                  <select
+                    required
+                    value={relApp}
+                    onChange={(e) => setRelApp(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
                   >
-                    Cancel
-                  </button>
+                    {apps.map((a) => (
+                      <option key={a.slug} value={a.slug}>
+                        {a.name} ({a.slug})
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs text-zinc-400">Version</label>
-                    <input
-                      required
-                      value={editingGroup.version}
-                      onChange={(e) => setEditingGroup({ ...editingGroup, version: e.target.value })}
-                      className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs text-zinc-400">Title</label>
-                    <input
-                      value={editingGroup.title}
-                      onChange={(e) => setEditingGroup({ ...editingGroup, title: e.target.value })}
-                      className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm"
-                    />
+                <div className="sm:col-span-2">
+                  <label className="mb-1.5 block text-xs text-zinc-400">Platforms (select one or more)</label>
+                  <div className="flex flex-wrap gap-3 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2.5">
+                    {(
+                      [
+                        { id: 'ios', label: 'iOS (.ipa)' },
+                        { id: 'android', label: 'Android (.apk)' },
+                        { id: 'windows', label: 'Windows (Scoop)' },
+                        { id: 'macos', label: 'macOS (Homebrew)' },
+                        { id: 'linux', label: 'Linux (APT)' },
+                      ] as const
+                    ).map((p) => {
+                      const checked = relPlatforms.includes(p.id);
+                      return (
+                        <label
+                          key={p.id}
+                          className="inline-flex items-center gap-1.5 text-xs text-zinc-200 cursor-pointer select-none"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setRelPlatforms((prev) => (prev.includes(p.id) ? prev : [...prev, p.id]));
+                              } else {
+                                setRelPlatforms((prev) => prev.filter((x) => x !== p.id));
+                              }
+                            }}
+                          />
+                          {p.label}
+                        </label>
+                      );
+                    })}
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-zinc-400">Release Notes (Markdown supported)</label>
-                  <textarea
-                    rows={4}
-                    value={editingGroup.description}
-                    onChange={(e) => setEditingGroup({ ...editingGroup, description: e.target.value })}
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm"
+                  <label className="mb-1 block text-xs text-zinc-400">Version</label>
+                  <input
+                    required
+                    value={relVersion}
+                    onChange={(e) => setRelVersion(e.target.value)}
+                    placeholder="1.4.2"
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
                   />
                 </div>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 cursor-pointer"
-                >
-                  Save Changes
-                </button>
-                <div className="border-t border-zinc-800 pt-3 space-y-2">
-                  <p className="text-xs font-medium text-zinc-400">Replace Artifact File or External URL</p>
-                  {editingGroup.items.map((item) => {
-                    const rep = replaceArtifacts[item.id] || { externalUrl: '', file: null };
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Android versionCode (optional)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={relVersionCode}
+                    onChange={(e) => setRelVersionCode(e.target.value)}
+                    placeholder="142"
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Release Title</label>
+                  <input
+                    value={relTitle}
+                    onChange={(e) => setRelTitle(e.target.value)}
+                    placeholder="v1.4.2"
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Min iOS Version (optional)</label>
+                  <input
+                    value={relMinOs}
+                    onChange={(e) => setRelMinOs(e.target.value)}
+                    placeholder="16.0"
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs text-zinc-400">Release Notes / Changelog</label>
+                  <textarea
+                    rows={2}
+                    value={relDesc}
+                    onChange={(e) => setRelDesc(e.target.value)}
+                    placeholder="What's new in this release..."
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="sm:col-span-2 space-y-3">
+                  <label className="block text-xs text-zinc-400">
+                    Artifacts per Selected Platform (provide External URL or File for each)
+                  </label>
+                  {relPlatforms.map((p) => {
+                    const art = relArtifacts[p] || { externalUrl: '', file: null };
                     return (
-                      <div
-                        key={item.id}
-                        className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/70 p-2.5"
-                      >
-                        <span className="w-16 text-xs font-semibold uppercase text-indigo-300">
-                          {item.platform}
-                        </span>
+                      <div key={p} className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 space-y-2">
+                        <div className="text-xs font-semibold uppercase tracking-wide text-indigo-300">{p}</div>
                         <input
                           type="url"
-                          value={rep.externalUrl}
+                          value={art.externalUrl}
                           onChange={(e) =>
-                            setReplaceArtifacts((prev) => ({
+                            setRelArtifacts((prev) => ({
                               ...prev,
-                              [item.id]: { ...rep, externalUrl: e.target.value },
+                              [p]: { ...art, externalUrl: e.target.value },
                             }))
                           }
-                          placeholder="New external URL (optional)"
-                          className="flex-1 min-w-[180px] rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs"
+                          placeholder={`External URL for ${p} (optional if file is selected)`}
+                          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs"
                         />
                         <input
                           type="file"
+                          accept=".ipa,.apk,.zip,.exe,.msi,.dmg,.pkg,.deb"
                           onChange={(e) =>
-                            setReplaceArtifacts((prev) => ({
+                            setRelArtifacts((prev) => ({
                               ...prev,
-                              [item.id]: { ...rep, file: e.target.files?.[0] ?? null },
+                              [p]: { ...art, file: e.target.files?.[0] ?? null },
                             }))
                           }
-                          className="text-xs text-zinc-300"
+                          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-300"
                         />
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            if (!rep.file && !rep.externalUrl.trim()) {
-                              notify('Select a file or enter an external URL');
-                              return;
-                            }
-                            const fd = new FormData();
-                            if (rep.externalUrl.trim()) fd.append('externalUrl', rep.externalUrl.trim());
-                            if (rep.file) fd.append('file', rep.file);
-                            notify(`Replacing ${item.platform} artifact...`);
-                            const res = await fetch(`/api/admin/releases/${item.id}/artifact`, {
-                              method: 'POST',
-                              body: fd,
-                            });
-                            const data = await res.json().catch(() => ({}));
-                            if (!res.ok) {
-                              notify(data.error || 'Replace failed');
-                              return;
-                            }
-                            notify(`${item.platform} artifact replaced!`);
-                            setReplaceArtifacts((prev) => {
-                              const next = { ...prev };
-                              delete next[item.id];
-                              return next;
-                            });
-                            loadAll();
-                          }}
-                          className="rounded bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700 cursor-pointer"
-                        >
-                          Replace
-                        </button>
                       </div>
                     );
                   })}
                 </div>
-              </form>
-            )}
-            {releases.length === 0 ? (
-              <p className="py-4 text-sm text-zinc-500">No releases uploaded yet.</p>
-            ) : (
-              <div className="space-y-3">
-                {Object.values(
-                  releases.reduce<
-                    Record<
-                      string,
-                      {
-                        key: string;
-                        app_slug: string;
-                        version: string;
-                        title: string;
-                        description: string;
-                        created_at: string;
-                        items: ReleaseItem[];
-                      }
-                    >
-                  >((acc, r) => {
-                    const key = `${r.app_slug}::${r.version}`;
-                    if (!acc[key]) {
-                      acc[key] = {
-                        key,
-                        app_slug: r.app_slug,
-                        version: r.version,
-                        title: r.title || `v${r.version}`,
-                        description: r.description || '',
-                        created_at: r.created_at,
-                        items: [],
-                      };
-                    }
-                    acc[key].items.push(r);
-                    if (!acc[key].description && r.description) {
-                      acc[key].description = r.description;
-                    }
-                    if (new Date(r.created_at) > new Date(acc[key].created_at)) {
-                      acc[key].created_at = r.created_at;
-                    }
-                    return acc;
-                  }, {})
-                ).map((group) => (
-                  <div
-                    key={group.key}
-                    className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4"
+                <div className="sm:col-span-2">
+                  <button
+                    disabled={uploadingRel}
+                    type="submit"
+                    className="rounded-lg bg-indigo-600 px-5 py-2 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50 cursor-pointer shadow-lg shadow-indigo-600/20"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-sm text-zinc-100">{group.app_slug}</span>
-                        <span className="rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-xs font-medium text-indigo-300">
-                          v{group.version}
-                        </span>
+                    {uploadingRel ? 'Uploading...' : 'Upload & Publish Release'}
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            {/* Releases List Section */}
+            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 shadow-xl">
+              <h3 className="mb-4 text-sm font-semibold text-zinc-100">Recent Releases (Grouped by Version)</h3>
+              {pushingItchItem && (
+                <div className="mb-6 rounded-2xl border border-rose-500/40 bg-zinc-950/95 p-5 space-y-4 shadow-xl">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="text-sm font-semibold text-rose-300">
+                        Publish {pushingItchItem.app_slug} ({pushingItchItem.platform}) v{pushingItchItem.version} to itch.io
+                      </h4>
+                      <p className="text-xs text-zinc-400">
+                        Upload release artifact directly to itch.io using Butler.
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => setPushingItchItem(null)}
+                      className="text-xs text-zinc-400 hover:text-white cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!itchTargetInput.trim()) {
+                        notify('Enter itch.io project target (e.g. username/game)');
+                        return;
+                      }
+                      setPushingItchLoading(true);
+                      notify(`Pushing ${pushingItchItem.app_slug} to itch.io (${itchTargetInput}:${itchChannelInput})...`);
+                      try {
+                        const res = await fetch('/api/admin/butler/push', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            releaseId: pushingItchItem.id,
+                            target: itchTargetInput.trim(),
+                            channel: itchChannelInput.trim(),
+                          }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok) {
+                          notify(data.error || 'Push failed');
+                        } else {
+                          notify(`Successfully pushed to ${data.target}:${data.channel}!`);
+                          setPushingItchItem(null);
+                        }
+                      } catch {
+                        notify('Failed to connect to server');
+                      } finally {
+                        setPushingItchLoading(false);
+                      }
+                    }}
+                    className="space-y-3"
+                  >
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs text-zinc-400">
+                          itch.io Project Target <span className="text-rose-400">*</span>
+                        </label>
+                        <input
+                          required
+                          value={itchTargetInput}
+                          onChange={(e) => setItchTargetInput(e.target.value)}
+                          placeholder="e.g. omgrod/my-game"
+                          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-200"
+                        />
                       </div>
-                      <div className="flex items-center gap-3">
-                        <span className="text-xs text-zinc-400">
-                          {new Date(group.created_at).toLocaleString()}
-                        </span>
-                        <button
-                          onClick={() =>
-                            setEditingGroup({
-                              ids: group.items.map((i) => i.id),
-                              items: group.items,
-                              app_slug: group.app_slug,
-                              version: group.version,
-                              title: group.title,
-                              description: group.description,
-                            })
-                          }
-                          className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-700 cursor-pointer"
-                        >
-                          <Pencil className="h-3 w-3" /> Edit
-                        </button>
-                        {group.items.some((i) => i.platform === 'linux') && (
-                          <button
-                            onClick={async () => {
-                              const linuxRelease = group.items.find((i) => i.platform === 'linux');
-                              if (!linuxRelease) return;
-                              const res = await fetch(
-                                `/api/admin/releases/${linuxRelease.id}/rebuild-linux`,
-                                { method: 'POST' }
-                              );
-                              const data = await res.json().catch(() => ({}));
-                              if (res.ok) {
-                                const ready = (data.builds || []).filter(
-                                  (b: { status: string }) => b.status === 'ready'
-                                ).length;
-                                notify(`Rebuilt ${ready} Linux format(s)`);
-                              } else {
-                                notify(data.error || 'Linux rebuild failed');
-                              }
-                            }}
-                            className="inline-flex items-center gap-1 rounded-md border border-amber-800/60 bg-amber-950/40 px-2.5 py-1 text-xs text-amber-300 hover:bg-amber-900/50 cursor-pointer"
-                          >
-                            <RefreshCw className="h-3 w-3" /> Linux
-                          </button>
-                        )}
-                        <button
-                          onClick={async () => {
-                            for (const item of group.items) {
-                              await fetch(`/api/admin/releases/${item.id}`, { method: 'DELETE' });
-                            }
-                            notify(`Deleted ${group.app_slug} v${group.version}`);
+                      <div>
+                        <label className="mb-1 block text-xs text-zinc-400">
+                          Channel <span className="text-rose-400">*</span>
+                        </label>
+                        <input
+                          required
+                          value={itchChannelInput}
+                          onChange={(e) => setItchChannelInput(e.target.value)}
+                          placeholder="e.g. windows, beta"
+                          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-200"
+                        />
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {['windows', 'osx', 'linux', 'android', 'beta', 'experimental', 'universal'].map((ch) => (
+                            <button
+                              key={ch}
+                              type="button"
+                              onClick={() => setItchChannelInput(ch)}
+                              className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300 hover:bg-zinc-700 cursor-pointer"
+                            >
+                              {ch}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between pt-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!window.confirm(`Unlink ${pushingItchItem.app_slug} from itch.io?`)) return;
+                          const res = await fetch(`/api/admin/apps/${pushingItchItem.app_slug}/itch`, {
+                            method: 'DELETE',
+                          });
+                          if (res.ok) {
+                            notify('App unlinked from itch.io!');
+                            setItchTargetInput('');
                             loadAll();
-                          }}
-                          className="inline-flex items-center gap-1 rounded-md border border-red-900/60 bg-red-950/40 px-2.5 py-1 text-xs text-red-300 hover:bg-red-900/50 cursor-pointer"
+                          } else {
+                            const data = await res.json().catch(() => ({}));
+                            notify(data.error || 'Failed to unlink');
+                          }
+                        }}
+                        className="rounded-lg border border-rose-900/40 bg-rose-950/30 px-3 py-2 text-xs font-medium text-rose-300 hover:bg-rose-900/40 cursor-pointer"
+                      >
+                        Unlink App from itch.io
+                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPushingItchItem(null)}
+                          className="rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800 cursor-pointer"
                         >
-                          <Trash2 className="h-3 w-3" /> Delete
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={pushingItchLoading}
+                          className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-50 cursor-pointer"
+                        >
+                          {pushingItchLoading ? 'Pushing via Butler...' : 'Upload to itch.io'}
                         </button>
                       </div>
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      {group.items.map((item) => (
-                        <div
-                          key={item.id}
-                          className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs"
-                        >
-                          <span className="font-semibold uppercase text-zinc-200">{item.platform}</span>
-                          <span className="font-mono text-zinc-400">{item.file_name}</span>
-                          <span className="text-zinc-500">({formatBytes(item.file_size)})</span>
-                          <button
-                            onClick={() => openItchModal(item)}
-                            title="Push to itch.io via Butler"
-                            className="rounded bg-rose-950/60 border border-rose-800/50 px-2 py-0.5 text-[10px] font-medium text-rose-300 hover:bg-rose-900/60 cursor-pointer"
-                          >
-                            itch.io
-                          </button>
-                          <button
-                            onClick={() => deleteRelease(item.id)}
-                            title="Delete this platform release"
-                            className="text-zinc-500 hover:text-red-400 cursor-pointer"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </div>
-                      ))}
+                  </form>
+                </div>
+              )}
+              {editingGroup && (
+                <form
+                  onSubmit={handleSaveReleaseGroup}
+                  className="mb-6 rounded-xl border border-indigo-500/40 bg-zinc-950/80 p-4 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold text-indigo-300">
+                      Editing {editingGroup.app_slug} v{editingGroup.version} ({editingGroup.ids.length} platform
+                      {editingGroup.ids.length === 1 ? '' : 's'})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setEditingGroup(null)}
+                      className="text-xs text-zinc-400 hover:text-white cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">Version</label>
+                      <input
+                        required
+                        value={editingGroup.version}
+                        onChange={(e) => setEditingGroup({ ...editingGroup, version: e.target.value })}
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-zinc-400">Title</label>
+                      <input
+                        value={editingGroup.title}
+                        onChange={(e) => setEditingGroup({ ...editingGroup, title: e.target.value })}
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm"
+                      />
                     </div>
                   </div>
-                ))}
-              </div>
-            )}
+                  <div>
+                    <label className="mb-1 block text-xs text-zinc-400">Release Notes (Markdown supported)</label>
+                    <textarea
+                      rows={4}
+                      value={editingGroup.description}
+                      onChange={(e) => setEditingGroup({ ...editingGroup, description: e.target.value })}
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 cursor-pointer"
+                  >
+                    Save Changes
+                  </button>
+                </form>
+              )}
+              {releases.length === 0 ? (
+                <p className="py-4 text-sm text-zinc-500">No releases uploaded yet.</p>
+              ) : (
+                <div className="space-y-3">
+                  {Object.values(
+                    releases.reduce<
+                      Record<
+                        string,
+                        {
+                          key: string;
+                          app_slug: string;
+                          version: string;
+                          title: string;
+                          description: string;
+                          created_at: string;
+                          items: ReleaseItem[];
+                        }
+                      >
+                    >((acc, r) => {
+                      const key = `${r.app_slug}::${r.version}`;
+                      if (!acc[key]) {
+                        acc[key] = {
+                          key,
+                          app_slug: r.app_slug,
+                          version: r.version,
+                          title: r.title || `v${r.version}`,
+                          description: r.description || '',
+                          created_at: r.created_at,
+                          items: [],
+                        };
+                      }
+                      acc[key].items.push(r);
+                      if (!acc[key].description && r.description) {
+                        acc[key].description = r.description;
+                      }
+                      if (new Date(r.created_at) > new Date(acc[key].created_at)) {
+                        acc[key].created_at = r.created_at;
+                      }
+                      return acc;
+                    }, {})
+                  ).map((group) => (
+                    <div
+                      key={group.key}
+                      className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-sm text-zinc-100">{group.app_slug}</span>
+                          <span className="rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-xs font-medium text-indigo-300">
+                            v{group.version}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-xs text-zinc-400">
+                            {new Date(group.created_at).toLocaleString()}
+                          </span>
+                          <button
+                            onClick={() =>
+                              setEditingGroup({
+                                ids: group.items.map((i) => i.id),
+                                items: group.items,
+                                app_slug: group.app_slug,
+                                version: group.version,
+                                title: group.title,
+                                description: group.description,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-700 cursor-pointer"
+                          >
+                            <Pencil className="h-3 w-3" /> Edit
+                          </button>
+                          <button
+                            onClick={async () => {
+                              for (const item of group.items) {
+                                await fetch(`/api/admin/releases/${item.id}`, { method: 'DELETE' });
+                              }
+                              notify(`Deleted ${group.app_slug} v{group.version}`);
+                              loadAll();
+                            }}
+                            className="inline-flex items-center gap-1 rounded-md border border-red-900/60 bg-red-950/40 px-2.5 py-1 text-xs text-red-300 hover:bg-red-900/50 cursor-pointer"
+                          >
+                            <Trash2 className="h-3 w-3" /> Delete
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Artifacts badges with clean integrated itch.io action dropdown / menu */}
+                      <div className="flex flex-wrap gap-2 pt-1 border-t border-zinc-800/80">
+                        {group.items.map((item) => (
+                          <div
+                            key={item.id}
+                            className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs"
+                          >
+                            <span className="font-semibold uppercase text-indigo-300">{item.platform}</span>
+                            <span className="font-mono text-zinc-400 truncate max-w-[140px]">{item.file_name}</span>
+                            <span className="text-zinc-500">({formatBytes(item.file_size)})</span>
+                            <button
+                              onClick={() => openItchModal(item)}
+                              title="Publish via itch.io Butler"
+                              className="ml-1 inline-flex items-center gap-1 rounded bg-rose-950/60 border border-rose-800/50 px-2 py-0.5 text-[10px] font-medium text-rose-300 hover:bg-rose-900/60 cursor-pointer"
+                            >
+                              <Gamepad2 className="h-3 w-3" /> itch.io
+                            </button>
+                            <button
+                              onClick={() => deleteRelease(item.id)}
+                              title="Delete this platform release"
+                              className="text-zinc-500 hover:text-red-400 cursor-pointer ml-0.5"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -1491,8 +1529,8 @@ export default function AdminDashboard() {
 
         {tab === 'keys' && (
           <div className="space-y-6">
-            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
-              <h2 className="mb-4 text-base font-semibold">Create CI API Key</h2>
+            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 shadow-xl">
+              <h3 className="mb-4 text-sm font-semibold text-zinc-100">Create CI API Key</h3>
               <form onSubmit={handleCreateKey} className="grid gap-4 sm:grid-cols-3">
                 <div>
                   <label className="mb-1 block text-xs text-zinc-400">Key Name</label>
@@ -1586,7 +1624,7 @@ export default function AdminDashboard() {
             </div>
 
             {newRawKey && (
-              <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-5">
+              <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-5 shadow-xl">
                 <p className="text-sm font-semibold text-emerald-300">
                   API Key Created (copy now — shown only once)
                 </p>
@@ -1605,18 +1643,18 @@ export default function AdminDashboard() {
               </div>
             )}
 
-            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
-              <h2 className="mb-4 text-base font-semibold">API Keys</h2>
+            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 shadow-xl">
+              <h3 className="mb-4 text-sm font-semibold text-zinc-100">API Keys</h3>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-zinc-800 text-xs text-zinc-400">
                     <tr>
-                      <th className="py-2 pr-4">Name</th>
-                      <th className="py-2 pr-4">Prefix</th>
-                      <th className="py-2 pr-4">Apps</th>
-                      <th className="py-2 pr-4">Platforms</th>
-                      <th className="py-2 pr-4">Status</th>
-                      <th className="py-2">Action</th>
+                      <th className="py-2.5 pr-4">Name</th>
+                      <th className="py-2.5 pr-4">Prefix</th>
+                      <th className="py-2.5 pr-4">Apps</th>
+                      <th className="py-2.5 pr-4">Platforms</th>
+                      <th className="py-2.5 pr-4">Status</th>
+                      <th className="py-2.5">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-800/60">
@@ -1629,15 +1667,15 @@ export default function AdminDashboard() {
                     ) : (
                       keys.map((k) => (
                         <tr key={k.id}>
-                          <td className="py-2.5 pr-4">{k.name}</td>
-                          <td className="py-2.5 pr-4 font-mono text-xs">{k.key_prefix}...</td>
-                          <td className="py-2.5 pr-4 text-xs text-zinc-400">
+                          <td className="py-3 pr-4 font-medium">{k.name}</td>
+                          <td className="py-3 pr-4 font-mono text-xs">{k.key_prefix}...</td>
+                          <td className="py-3 pr-4 text-xs text-zinc-400">
                             {(k.allowed_app_slugs || []).join(', ')}
                           </td>
-                          <td className="py-2.5 pr-4 text-xs text-zinc-400">
+                          <td className="py-3 pr-4 text-xs text-zinc-400">
                             {(k.allowed_platforms || []).join(', ')}
                           </td>
-                          <td className="py-2.5 pr-4">
+                          <td className="py-3 pr-4">
                             {k.revoked_at ? (
                               <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-xs text-red-300">
                                 Revoked
@@ -1648,7 +1686,7 @@ export default function AdminDashboard() {
                               </span>
                             )}
                           </td>
-                          <td className="py-2.5 flex items-center gap-2">
+                          <td className="py-3 flex items-center gap-2">
                             {!k.revoked_at && (
                               <button
                                 onClick={() => revokeKey(k.id)}
@@ -1676,9 +1714,9 @@ export default function AdminDashboard() {
 
         {tab === 'settings' && (
           <div className="space-y-6">
-            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
+            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 shadow-xl">
               <div className="flex items-center justify-between mb-2">
-                <h2 className="text-base font-semibold">itch.io Butler Integration</h2>
+                <h3 className="text-sm font-semibold text-zinc-100">itch.io Butler Integration</h3>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
                     butlerConfigured
@@ -1692,7 +1730,7 @@ export default function AdminDashboard() {
               <p className="text-xs text-zinc-400 mb-4">
                 Enter your itch.io Butler API key (from{' '}
                 <code className="text-zinc-300">https://itch.io/user/settings/api-keys</code>) to push
-                releases directly to itch.io from the Releases tab.
+                releases directly to itch.io.
               </p>
               <form
                 onSubmit={async (e) => {
@@ -1729,158 +1767,158 @@ export default function AdminDashboard() {
               </form>
             </div>
 
-            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6">
-              <h2 className="mb-1 text-base font-semibold">Store Settings</h2>
-            <p className="mb-5 text-xs text-zinc-400">
-              Updates apps.config.yaml, AltStore source metadata, and F-Droid repo config.
-            </p>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const res = await fetch('/api/admin/config', {
-                  method: 'PUT',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    baseUrl: cfgBaseUrl,
-                    storeName: cfgName,
-                    storeSubtitle: cfgSubtitle,
-                    storeDescription: cfgDesc,
-                    storeIconUrl: cfgIcon,
-                    storeHeaderUrl: cfgHeader,
-                    tintColor: cfgTint,
-                    altstoreIdentifier: cfgAltId,
-                  }),
-                });
-                notify(res.ok ? 'Store settings saved' : 'Failed to save settings');
-                loadAll();
-              }}
-              className="grid gap-4 sm:grid-cols-2"
-            >
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">Store Name</label>
-                <input
-                  required
-                  value={cfgName}
-                  onChange={(e) => setCfgName(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">Public Base URL</label>
-                <input
-                  required
-                  type="url"
-                  value={cfgBaseUrl}
-                  onChange={(e) => setCfgBaseUrl(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">Subtitle</label>
-                <input
-                  value={cfgSubtitle}
-                  onChange={(e) => setCfgSubtitle(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">AltStore Identifier</label>
-                <input
-                  value={cfgAltId}
-                  onChange={(e) => setCfgAltId(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs text-zinc-400">Description</label>
-                <textarea
-                  rows={2}
-                  value={cfgDesc}
-                  onChange={(e) => setCfgDesc(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">Store Icon URL</label>
-                <div className="flex gap-2">
+            <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 shadow-xl">
+              <h3 className="mb-1 text-sm font-semibold text-zinc-100">Store Settings</h3>
+              <p className="mb-5 text-xs text-zinc-400">
+                Updates apps.config.yaml, AltStore source metadata, and F-Droid repo config.
+              </p>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const res = await fetch('/api/admin/config', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      baseUrl: cfgBaseUrl,
+                      storeName: cfgName,
+                      storeSubtitle: cfgSubtitle,
+                      storeDescription: cfgDesc,
+                      storeIconUrl: cfgIcon,
+                      storeHeaderUrl: cfgHeader,
+                      tintColor: cfgTint,
+                      altstoreIdentifier: cfgAltId,
+                    }),
+                  });
+                  notify(res.ok ? 'Store settings saved' : 'Failed to save settings');
+                  loadAll();
+                }}
+                className="grid gap-4 sm:grid-cols-2"
+              >
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Store Name</label>
                   <input
-                    type="url"
-                    value={cfgIcon}
-                    onChange={(e) => setCfgIcon(e.target.value)}
+                    required
+                    value={cfgName}
+                    onChange={(e) => setCfgName(e.target.value)}
                     className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
                   />
-                  <label className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium hover:bg-zinc-700 cursor-pointer shrink-0">
-                    <Upload className="h-3.5 w-3.5" /> Upload
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const f = e.target.files?.[0];
-                        if (!f) return;
-                        try {
-                          const url = await uploadImage(f);
-                          setCfgIcon(url);
-                          notify('Store icon uploaded');
-                        } catch (err: unknown) {
-                          notify(err instanceof Error ? err.message : 'Upload failed');
-                        }
-                      }}
-                    />
-                  </label>
                 </div>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">Store Header URL</label>
-                <div className="flex gap-2">
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Public Base URL</label>
                   <input
+                    required
                     type="url"
-                    value={cfgHeader}
-                    onChange={(e) => setCfgHeader(e.target.value)}
+                    value={cfgBaseUrl}
+                    onChange={(e) => setCfgBaseUrl(e.target.value)}
                     className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
                   />
-                  <label className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium hover:bg-zinc-700 cursor-pointer shrink-0">
-                    <Upload className="h-3.5 w-3.5" /> Upload
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const f = e.target.files?.[0];
-                        if (!f) return;
-                        try {
-                          const url = await uploadImage(f);
-                          setCfgHeader(url);
-                          notify('Store header uploaded');
-                        } catch (err: unknown) {
-                          notify(err instanceof Error ? err.message : 'Upload failed');
-                        }
-                      }}
-                    />
-                  </label>
                 </div>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-zinc-400">Tint Color (hex)</label>
-                <input
-                  value={cfgTint}
-                  onChange={(e) => setCfgTint(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <button
-                  type="submit"
-                  className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500 cursor-pointer"
-                >
-                  Save Store Settings
-                </button>
-              </div>
-            </form>
-          </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Subtitle</label>
+                  <input
+                    value={cfgSubtitle}
+                    onChange={(e) => setCfgSubtitle(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">AltStore Identifier</label>
+                  <input
+                    value={cfgAltId}
+                    onChange={(e) => setCfgAltId(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs text-zinc-400">Description</label>
+                  <textarea
+                    rows={2}
+                    value={cfgDesc}
+                    onChange={(e) => setCfgDesc(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Store Icon URL</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="url"
+                      value={cfgIcon}
+                      onChange={(e) => setCfgIcon(e.target.value)}
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                    />
+                    <label className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium hover:bg-zinc-700 cursor-pointer shrink-0">
+                      <Upload className="h-3.5 w-3.5" /> Upload
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          try {
+                            const url = await uploadImage(f);
+                            setCfgIcon(url);
+                            notify('Store icon uploaded');
+                          } catch (err: unknown) {
+                            notify(err instanceof Error ? err.message : 'Upload failed');
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Store Header URL</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="url"
+                      value={cfgHeader}
+                      onChange={(e) => setCfgHeader(e.target.value)}
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                    />
+                    <label className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium hover:bg-zinc-700 cursor-pointer shrink-0">
+                      <Upload className="h-3.5 w-3.5" /> Upload
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          try {
+                            const url = await uploadImage(f);
+                            setCfgHeader(url);
+                            notify('Store header uploaded');
+                          } catch (err: unknown) {
+                            notify(err instanceof Error ? err.message : 'Upload failed');
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Tint Color (hex)</label>
+                  <input
+                    value={cfgTint}
+                    onChange={(e) => setCfgTint(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500 cursor-pointer"
+                  >
+                    Save Store Settings
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         )}
-      </div>
+      </main>
 
       {toast && (
         <div className="fixed right-5 bottom-5 z-50 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-xs font-medium text-white shadow-xl">

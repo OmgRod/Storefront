@@ -6,6 +6,7 @@ import { pool } from '../db/index.js';
 import { ReleaseRecord } from '../types.js';
 import { getLatestBuildsByApp } from './linuxBuilds.js';
 import { sanitizeDebVersion, toDebArch } from './linuxFormats.js';
+import { stripMarkdown } from '../utils/markdown.js';
 
 function sanitizePackageName(value: string): string {
   return (
@@ -48,7 +49,7 @@ export async function buildAptPackages(arch: string): Promise<string> {
 
     const pkgName = sanitizePackageName(app.linux?.packageName || app.slug);
     const pkgArch = toDebArch(app.linux?.arch);
-    const desc = (app.subtitle || app.description || app.name).replace(/\r?\n/g, ' ');
+    const desc = stripMarkdown(app.subtitle || app.description || app.name).replace(/\s+/g, ' ').trim();
     const debBuild = buildsByApp.get(`${app.slug}:deb`);
     const fileName = debBuild?.file_name ?? rel.file_name;
     const fileSize = debBuild?.file_size ?? rel.file_size;

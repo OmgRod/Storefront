@@ -8,6 +8,20 @@ export function stripMarkdown(input: string): string {
     .replace(/\r\n/g, '\n')
     // Remove code fences
     .replace(/```[\s\S]*?```/g, (block) => block.replace(/```[a-zA-Z0-9_-]*\n?/g, '').trim())
+    // Strip YouTube trailer URLs entirely for non-web platforms (AltStore, F-Droid, APT)
+    .replace(new RegExp(
+      'https?:\\/\\/(?:www\\.)?(?:youtube\\.com\\/(?:watch\\?v=|embed\\/|v\\/|shorts\\/)|youtu\\.be\\/)[A-Za-z0-9_-]{11}(?:[?&][^\\s]*)?',
+      'g'
+    ), '')
+    // Remove inline markdown YouTube links: [![Trailer](...)](url)
+    .replace(new RegExp(
+      '!?\\[([^\\]]*)\\]\\((https?:\\/\\/(?:www\\.)?(?:youtube\\.com\\/(?:watch\\?v=|embed\\/|v\\/|shorts\\/)|youtu\\.be\\/)[A-Za-z0-9_-]{11}(?:[?&][^\\s]*)?)\\)',
+      'g'
+    ), '$1')
+    // Remove markdown video thumbnail / YouTube links
+    .replace(/!\[(?:video trailer|thumbnail)[^]]*\]\([^)]+\)/g, '')
+    .replace(/!?\[[^\]]*\]\(https:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/)|youtu\.be\/)[A-Za-z0-9_-]{11}[^)]*\)/g, '')
+    .replace(/https:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/)|youtu\.be\/)[A-Za-z0-9_-]{11}(?:[?&][^\s)]*)?/g, '')
     // Images: ![alt](url) -> alt
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
     // Links: [text](url) -> text

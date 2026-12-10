@@ -1,3 +1,4 @@
+import argon2 from 'argon2';
 import { FastifyInstance } from 'fastify';
 import crypto from 'node:crypto';
 import fsSync from 'node:fs';
@@ -27,6 +28,60 @@ import { Platform } from '../types.js';
 
 export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.addHook('preHandler', requireAdminSession);
+
+  fastify.put<{
+    Body: {
+      currentPassword?: string;
+      newUsername?: string;
+      newPassword?: string;
+    };
+  }>('/api/admin/credentials', async (request, reply) => {
+    const { currentPassword, newUsername, newPassword } = request.body ?? {};
+    if (!currentPassword) {
+      return reply.code(400).send({ error: 'Current password is required' });
+    }
+
+    const userId = request.adminUser!.id;
+    const userRes = await pool.query<{ id: number; username: string; password_hash: string }>(
+      'SELECT id, username, password_hash FROM admin_users WHERE id = $1',
+      [userId]
+    );
+
+    if (userRes.rowCount === 0) {
+      return reply.code(404).send({ error: 'Admin user not found' });
+    }
+
+    const admin = userRes.rows[0];
+    const valid = await argon2.verify(admin.password_hash, currentPassword);
+    if (!valid) {
+      return reply.code(401).send({ error: 'Invalid current password' });
+    }
+
+    let updatedUsername = admin.username;
+    let updatedHash = admin.password_hash;
+
+    if (newUsername && newUsername.trim() && newUsername.trim() !== admin.username) {
+      updatedUsername = newUsername.trim();
+      const existing = await pool.query('SELECT id FROM admin_users WHERE username = $1 AND id != $2', [updatedUsername, userId]);
+      if ((existing.rowCount ?? 0) > 0) {
+        return reply.code(400).send({ error: 'Username is already taken' });
+      }
+    }
+
+    if (newPassword && newPassword.trim()) {
+      if (newPassword.length < 6) {
+        return reply.code(400).send({ error: 'New password must be at least 6 characters' });
+      }
+      updatedHash = await argon2.hash(newPassword);
+    }
+
+    await pool.query(
+      'UPDATE admin_users SET username = $1, password_hash = $2 WHERE id = $3',
+      [updatedUsername, updatedHash, userId]
+    );
+
+    return { ok: true, user: { id: userId, username: updatedUsername } };
+  });
 
   fastify.get('/api/admin/keys', async () => {
     const { rows } = await pool.query(
@@ -450,6 +505,7 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
       linuxDebDepends?: string;
       linuxCategories?: string[];
       linuxFinishArgs?: string[];
+      youtubeTrailers?: string[];
     };
   }>('/api/admin/apps', async (request, reply) => {
     const b = request.body ?? {};
@@ -478,10 +534,10 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
          linux_enabled, linux_package_name, linux_arch,
          linux_flatpak_id, linux_flatpak_runtime, linux_flatpak_runtime_version,
          linux_flatpak_sdk, linux_flatpak_branch, linux_executable, linux_summary,
-         linux_deb_depends, linux_categories, linux_finish_args
+         linux_deb_depends, linux_categories, linux_finish_args, youtube_trailers
        )
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
-               $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)
+               $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34)
        ON CONFLICT (slug) DO UPDATE SET
          name = EXCLUDED.name,
          developer_name = EXCLUDED.developer_name,
@@ -514,7 +570,8 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
          linux_summary = EXCLUDED.linux_summary,
          linux_deb_depends = EXCLUDED.linux_deb_depends,
          linux_categories = EXCLUDED.linux_categories,
-         linux_finish_args = EXCLUDED.linux_finish_args`,
+         linux_finish_args = EXCLUDED.linux_finish_args,
+          youtube_trailers = EXCLUDED.youtube_trailers`,
       [
         slug,
         name,
@@ -561,6 +618,9 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
         Array.isArray(b.linuxFinishArgs)
           ? b.linuxFinishArgs.map((arg) => arg.trim()).filter(Boolean)
           : ['--share=network', '--socket=x11', '--socket=wayland', '--filesystem=home'],
+        Array.isArray(b.youtubeTrailers)
+          ? b.youtubeTrailers.map((t) => t.trim()).filter(Boolean)
+          : [],
       ]
     );
 

@@ -518,6 +518,7 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
         iconUrl: app.iconUrl,
         tintColor: app.tintColor ?? config.tintColor ?? '#4F46E5',
         screenshotUrls: app.screenshotUrls ?? [],
+        youtubeTrailers: app.youtubeTrailers ?? [],
         ios: app.ios?.enabled
           ? { bundleIdentifier: app.ios.bundleIdentifier }
           : null,
@@ -582,6 +583,7 @@ export async function publicRoutes(fastify: FastifyInstance): Promise<void> {
       description: app.description,
       iconUrl: app.iconUrl,
       tintColor: app.tintColor ?? config.tintColor ?? '#4F46E5',
+      youtubeTrailers: app.youtubeTrailers ?? [],
       ios: app.ios?.enabled
         ? {
             bundleIdentifier: app.ios.bundleIdentifier,

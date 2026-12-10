@@ -35,6 +35,7 @@ interface DbAppRow {
   linux_deb_depends: string | null;
   linux_categories: string[] | null;
   linux_finish_args: string[] | null;
+  youtube_trailers: string[] | null;
 }
 
 function mapRow(row: DbAppRow): AppDefinition {
@@ -89,6 +90,7 @@ function mapRow(row: DbAppRow): AppDefinition {
           finishArgs: row.linux_finish_args ?? [],
         }
       : undefined,
+    youtubeTrailers: row.youtube_trailers ?? [],
   };
 }
 
@@ -101,7 +103,7 @@ export async function listAppsFromDb(): Promise<AppDefinition[]> {
             linux_enabled, linux_package_name, linux_arch,
             linux_flatpak_id, linux_flatpak_runtime, linux_flatpak_runtime_version,
             linux_flatpak_sdk, linux_flatpak_branch, linux_executable,
-            linux_summary, linux_deb_depends, linux_categories, linux_finish_args
+            linux_summary, linux_deb_depends, linux_categories, linux_finish_args, youtube_trailers
      FROM apps
      ORDER BY created_at ASC`
   );
@@ -117,7 +119,7 @@ export async function getAppFromDb(slug: string): Promise<AppDefinition | null> 
             linux_enabled, linux_package_name, linux_arch,
             linux_flatpak_id, linux_flatpak_runtime, linux_flatpak_runtime_version,
             linux_flatpak_sdk, linux_flatpak_branch, linux_executable,
-            linux_summary, linux_deb_depends, linux_categories, linux_finish_args
+            linux_summary, linux_deb_depends, linux_categories, linux_finish_args, youtube_trailers
      FROM apps
      WHERE slug = $1`,
     [slug]

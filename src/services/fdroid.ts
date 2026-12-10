@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import yaml from 'js-yaml';
 import { env, getStoreConfig } from '../config.js';
 import { listAppsFromDb } from '../db/apps.js';
+import { stripMarkdown } from '../utils/markdown.js';
 import { StoreConfig } from '../types.js';
 
 const execFileAsync = promisify(execFile);
@@ -34,8 +35,8 @@ export async function syncFdroidMetadata(_config: StoreConfig = getStoreConfig()
       ...(app.android.sourceCodeUrl ? { SourceCode: app.android.sourceCodeUrl } : {}),
       Name: app.name,
       AutoName: app.name,
-      Summary: app.subtitle,
-      Description: app.description,
+      Summary: stripMarkdown(app.subtitle || app.name),
+      Description: stripMarkdown(app.description || app.subtitle || app.name),
     };
 
     const ymlPath = path.join(metadataDir, `${app.android.packageName}.yml`);

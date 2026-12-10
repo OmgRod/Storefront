@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Copy, Check, Download, ExternalLink, Lock, QrCode, Smartphone, Terminal, X } from 'lucide-react';
+import { Copy, Check, Download, ExternalLink, QrCode, Smartphone, Terminal, X } from 'lucide-react';
 import { NewsCard } from '../components/NewsCard';
 import { AppCard } from '../components/AppCard';
 
@@ -59,10 +59,6 @@ export default function PublicStore() {
   const [copied, setCopied] = useState<string | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
   const [selectedApp, setSelectedApp] = useState<CatalogApp | null>(null);
-  const [loginOpen, setLoginOpen] = useState(false);
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [loginError, setLoginError] = useState('');
 
   useEffect(() => {
     fetch('/api/public/catalog')
@@ -84,22 +80,6 @@ export default function PublicStore() {
     await navigator.clipboard.writeText(value);
     setCopied(key);
     setTimeout(() => setCopied(null), 1800);
-  };
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoginError('');
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setLoginError(data.error || 'Invalid credentials');
-      return;
-    }
-    window.location.href = '/admin';
   };
 
   const store = catalog?.store;
@@ -133,21 +113,13 @@ export default function PublicStore() {
             >
               Docs
             </a>
-            {loggedIn ? (
+            {loggedIn && (
               <a
                 href="/admin"
                 className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-1.5 text-sm font-medium text-zinc-200 hover:bg-zinc-800 transition"
               >
                 Dashboard
               </a>
-            ) : (
-              <button
-                onClick={() => setLoginOpen(true)}
-                className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-1.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition cursor-pointer"
-              >
-                <Lock className="h-3.5 w-3.5" />
-                Login
-              </button>
             )}
           </div>
         </header>
@@ -532,62 +504,7 @@ export default function PublicStore() {
         </div>
       )}
 
-      {loginOpen && (
-        <div
-          onClick={() => setLoginOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl"
-          >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">Admin Login</h3>
-              <button onClick={() => setLoginOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-zinc-400">Username</label>
-                <input
-                  type="text"
-                  required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-zinc-400">Password</label>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-              {loginError && <p className="text-xs text-red-400">{loginError}</p>}
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setLoginOpen(false)}
-                  className="rounded-lg border border-zinc-800 bg-zinc-800 px-3.5 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-700 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500 cursor-pointer"
-                >
-                  Sign In
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+
     </div>
   );
 }
