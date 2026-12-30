@@ -14,6 +14,7 @@ import { pool } from '../db/index.js';
 import { rebuildAltstoreIndex } from '../services/altstore.js';
 import { enqueueFdroidUpdate, getFdroidStatus, syncFdroidConfig, syncFdroidMetadata } from '../services/fdroid.js';
 import { getLocalReleasePath } from '../services/releasePaths.js';
+import { syncScoopBucket } from '../services/scoop.js';
 import { processReleaseUpload, ReleaseUploadError } from '../services/releases.js';
 import { getSchedulerState, refreshAllRepos, setSchedulerInterval } from '../services/scheduler.js';
 import { getButlerStatus, pushReleaseToItch, setButlerApiKey } from '../services/butler.js';
@@ -226,6 +227,8 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
 
     if (existing.platform === 'ios') {
       await rebuildAltstoreIndex();
+    } else if (existing.platform === 'windows') {
+      await syncScoopBucket();
     } else if (existing.platform === 'android') {
       await syncFdroidMetadata();
       enqueueFdroidUpdate();
@@ -329,6 +332,8 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
 
         if (existing.platform === 'ios') {
           await rebuildAltstoreIndex();
+        } else if (existing.platform === 'windows') {
+          await syncScoopBucket();
         } else if (existing.platform === 'android') {
           await syncFdroidMetadata();
           enqueueFdroidUpdate();
@@ -359,6 +364,8 @@ export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
 
     if (rows[0].platform === 'ios') {
       await rebuildAltstoreIndex();
+    } else if (rows[0].platform === 'windows') {
+      await syncScoopBucket();
     } else if (rows[0].platform === 'android') {
       await syncFdroidMetadata();
       enqueueFdroidUpdate();

@@ -85,6 +85,63 @@ export default function AdminOverviewPage() {
           </div>
 
           <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5 shadow-xl">
+            <h3 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-2">Desktop Repos</h3>
+            <div className="flex items-center gap-2 text-sm font-medium">
+              {status?.scheduler?.running ? (
+                <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
+              ) : (
+                <span className="inline-block h-2.5 w-2.5 rounded-full bg-zinc-600" />
+              )}
+              <span>{status?.scheduler?.running ? 'Refreshing...' : 'Scoop, Homebrew, APT, Flatpak'}</span>
+            </div>
+            <p className="mt-2 text-[11px] text-zinc-500">
+              Last refreshed: {status?.scheduler?.lastRunAt ? new Date(status.scheduler.lastRunAt).toLocaleString() : 'Never'}
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                onClick={async () => {
+                  notify('Refreshing all repositories...');
+                  const r = await fetch('/api/admin/rebuild/all', { method: 'POST' });
+                  notify(r.ok ? 'All repositories refreshed' : 'Refresh failed');
+                  loadData();
+                }}
+                className="rounded-lg bg-zinc-800 px-3 py-1.5 text-xs font-medium hover:bg-zinc-700 cursor-pointer"
+              >
+                Refresh All Repos
+              </button>
+              <select
+                value={status?.scheduler?.intervalMinutes ?? 0}
+                onChange={async (e) => {
+                  const intervalMinutes = Number(e.target.value);
+                  const r = await fetch('/api/admin/scheduler', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ intervalMinutes }),
+                  });
+                  notify(
+                    r.ok
+                      ? intervalMinutes === 0
+                        ? 'Auto refresh disabled'
+                        : `Auto refresh set to every ${intervalMinutes}m`
+                      : 'Failed to update schedule'
+                  );
+                  loadData();
+                }}
+                className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-200"
+              >
+                <option value={0}>Auto: Off</option>
+                <option value={15}>Every 15 min</option>
+                <option value={60}>Every 1 hour</option>
+                <option value={360}>Every 6 hours</option>
+                <option value={1440}>Every 24 hours</option>
+              </select>
+            </div>
+            {status?.scheduler?.lastError && (
+              <p className="mt-2 text-[11px] text-red-300">{status.scheduler.lastError}</p>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-5 shadow-xl">
             <h3 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-2">AltStore Index</h3>
             <div className="flex items-center gap-2 text-sm font-medium">
               {status?.altstore?.ready ? <CheckCircle className="h-4 w-4 text-emerald-400" /> : <AlertTriangle className="h-4 w-4 text-amber-400" />}

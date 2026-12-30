@@ -10,6 +10,7 @@ import { getAppFromDb } from '../db/apps.js';
 import { pool } from '../db/index.js';
 import { ApiKeyRecord, LinuxFormat, LinuxSourceFormat, Platform } from '../types.js';
 import { rebuildAltstoreIndex } from './altstore.js';
+import { syncScoopBucket } from './scoop.js';
 import { pushReleaseToItch } from './butler.js';
 import { enqueueFdroidUpdate, syncFdroidMetadata } from './fdroid.js';
 import { processLinuxRelease } from './linuxBuilds.js';
@@ -336,6 +337,8 @@ export async function processReleaseUpload(
 
     if (platform === 'ios') {
       await rebuildAltstoreIndex();
+    } else if (platform === 'windows') {
+      await syncScoopBucket();
     } else if (platform === 'android') {
       await syncFdroidMetadata(config);
       enqueueFdroidUpdate().catch((err) => {
