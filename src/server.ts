@@ -67,9 +67,9 @@ async function main() {
     root: env.altstoreDir,
     prefix: '/altstore/',
     decorateReply: false,
-    setHeaders: (res, filePath) => {
+    setHeaders: (reply, filePath) => {
       if (path.basename(filePath) === 'index.json') {
-        res.setHeader('Cache-Control', 'no-cache');
+        reply.header('Cache-Control', 'no-cache');
       }
     },
   });
@@ -80,13 +80,13 @@ async function main() {
     prefix: '/fdroid/repo/',
     decorateReply: false,
     list: true,
-    setHeaders: (res, filePath) => {
+    setHeaders: (reply, filePath) => {
       const base = path.basename(filePath);
       if (FDROID_NO_CACHE_FILES.has(base)) {
-        res.setHeader('Cache-Control', 'no-cache');
+        reply.header('Cache-Control', 'no-cache');
       }
       if (base.endsWith('.apk')) {
-        res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+        reply.header('Content-Type', 'application/vnd.android.package-archive');
       }
     },
   });
@@ -96,8 +96,8 @@ async function main() {
     root: path.join(env.flatpakDir, 'repo'),
     prefix: '/flatpak/repo/',
     decorateReply: false,
-    setHeaders: (res) => {
-      res.setHeader('Cache-Control', 'no-cache');
+    setHeaders: (reply) => {
+      reply.header('Cache-Control', 'no-cache');
     },
   });
 
@@ -108,9 +108,9 @@ async function main() {
     root: uploadsDir,
     prefix: '/uploads/',
     decorateReply: false,
-    setHeaders: (res) => {
-      res.setHeader('Content-Security-Policy', 'sandbox');
-      res.setHeader('X-Content-Type-Options', 'nosniff');
+    setHeaders: (reply) => {
+      reply.header('Content-Security-Policy', 'sandbox');
+      reply.header('X-Content-Type-Options', 'nosniff');
     },
   });
 
