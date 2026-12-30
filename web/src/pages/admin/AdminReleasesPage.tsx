@@ -56,43 +56,43 @@ export default function AdminReleasesPage() {
       notify('Please select an app and enter a version');
       return;
     }
+    for (const p of relPlatforms) {
+      const art = relArtifacts[p];
+      if (!art?.file && !art?.externalUrl?.trim()) {
+        notify(`Please provide a file or external URL for ${p}`);
+        return;
+      }
+    }
     setUploadingRel(true);
     try {
-      const fd = new FormData();
-      fd.append('app_slug', relApp);
-      fd.append('version', relVersion.trim());
-      if (relVersionCode.trim()) fd.append('version_code', relVersionCode.trim());
-      if (relTitle.trim()) fd.append('title', relTitle.trim());
-      if (relMinOs.trim()) fd.append('min_os_version', relMinOs.trim());
-      if (relDesc.trim()) fd.append('description', relDesc.trim());
-      fd.append('platforms', JSON.stringify(relPlatforms));
-
-      const artMap: Record<string, { externalUrl?: string }> = {};
       for (const p of relPlatforms) {
-        const art = relArtifacts[p];
-        if (art?.file) {
-          fd.append(`file_${p}`, art.file);
-        }
-        if (art?.externalUrl?.trim()) {
-          artMap[p] = { externalUrl: art.externalUrl.trim() };
-        }
-      }
-      fd.append('artifacts_meta', JSON.stringify(artMap));
+        const art = relArtifacts[p] || { externalUrl: '', file: null };
+        const fd = new FormData();
+        fd.append('appSlug', relApp);
+        fd.append('platform', p);
+        fd.append('version', relVersion.trim());
+        if (p === 'android' && relVersionCode.trim()) fd.append('versionCode', relVersionCode.trim());
+        if (relTitle.trim()) fd.append('title', relTitle.trim());
+        if (p === 'ios' && relMinOs.trim()) fd.append('minOsVersion', relMinOs.trim());
+        fd.append('description', relDesc.trim());
+        if (art.externalUrl.trim()) fd.append('externalUrl', art.externalUrl.trim());
+        if (art.file) fd.append('file', art.file);
 
-      const res = await fetch('/api/admin/releases', { method: 'POST', body: fd });
-      if (res.ok) {
-        notify('Release published successfully!');
-        setRelVersion('');
-        setRelVersionCode('');
-        setRelTitle('');
-        setRelMinOs('');
-        setRelDesc('');
-        setRelArtifacts({});
-        loadData();
-      } else {
-        const data = await res.json().catch(() => ({}));
-        notify(data.error || 'Failed to publish release');
+        const res = await fetch('/api/admin/releases', { method: 'POST', body: fd });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          notify(`${p}: ${data.error || 'Failed to publish release'}`);
+          return;
+        }
       }
+      notify(`Published ${relPlatforms.length} platform release(s)!`);
+      setRelVersion('');
+      setRelVersionCode('');
+      setRelTitle('');
+      setRelMinOs('');
+      setRelDesc('');
+      setRelArtifacts({});
+      loadData();
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Publish error');
     } finally {
